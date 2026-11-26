@@ -1,3 +1,4 @@
+import { BrasilTickets } from '@/components/BrasilTickets';
 /**
  * Le tour mondial — carte brandée (SVG) des présélections + finales.
  * Point vert = présélection, point fuchsia = finale. Tap → fiche + « J'en suis ».
@@ -91,6 +92,7 @@ export default function Tour() {
   return (
     <Screen>
       <PageHeader title={t('tour.title')} subtitle={t('home.season')} />
+      <BrasilTickets />
 
       <View style={{ width: '100%', aspectRatio: 2, borderRadius: Radius.xl, overflow: 'hidden', borderWidth: 1, borderColor: c.border }}>
         <Svg width="100%" height="100%" viewBox="0 0 360 180">

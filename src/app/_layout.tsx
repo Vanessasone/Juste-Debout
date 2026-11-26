@@ -32,7 +32,7 @@ function RootNavigator() {
     (async () => {
       // auth-callback doit rester accessible sans session : c'est précisément
       // cette route qui crée la session après le retour Google.
-      const publicRoutes = ['login', 'forgot-password', 'reset-password', 'legal', 'auth-callback', 'claim-ticket', 'shop-success', 'ticket-success', 'ticket-cancel', 'billetterie', 'ticket-details', 'seating-plan'];
+      const publicRoutes = ['login', 'forgot-password', 'reset-password', 'legal', 'auth-callback', 'claim-ticket', 'shop-success', 'ticket-success', 'ticket-cancel', 'brasil', 'billetterie', 'ticket-details', 'seating-plan'];
       const inPublic = publicRoutes.includes(segments[0]);
       if (!session && !inPublic) {
         router.replace(segments[0] === '(tabs)' ? '/billetterie' : '/login');
@@ -46,7 +46,7 @@ function RootNavigator() {
           if (!cancelled) router.replace('/recover-tickets');
           return;
         }
-        if (['billetterie','ticket-details','tickets', 'seating-plan', 'ticket-success', 'ticket-cancel', 'shop-success'].includes(segments[0])) return;
+        if (['brasil','billetterie','ticket-details','tickets', 'seating-plan', 'ticket-success', 'ticket-cancel', 'shop-success'].includes(segments[0])) return;
         const pendingClaim = await AsyncStorage.getItem('jd_pending_claim_token').catch(() => null);
         if (cancelled) return;
         if (pendingClaim && segments[0] !== 'claim-ticket') {

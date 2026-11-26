@@ -1,3 +1,4 @@
+import { BrasilTickets } from '@/components/BrasilTickets';
 import { EventPoster } from '@/components/EventPoster';
 import { useI18n } from '@/lib/i18n';
 import { ticketProductText } from '@/lib/ticketProductText';
@@ -141,7 +142,7 @@ export default function Tickets() {
   };
 
   if (loading) {
-    return <Screen scroll={false}><PageHeader title={ct('boxoffice')} subtitle={ct('finals')} /><View style={styles.center}><ActivityIndicator color={c.accent} /></View></Screen>;
+    return <Screen><BrasilTickets /><PageHeader title={ct('boxoffice')} subtitle={ct('finals')} /><View style={styles.center}><ActivityIndicator color={c.accent} /></View></Screen>;
   }
 
   return (
@@ -156,6 +157,7 @@ export default function Tickets() {
           <T variant="label" color="#161A1D" style={{ flexShrink: 1 }}>{t('auth.doSignin')}</T>
         </Pressable>
       </View>
+      <BrasilTickets />
       {earlyPhase !== 'ended' && <EarlyBirdCountdown />}
       <View style={[styles.hero, { minHeight: width >= 900 ? 520 : 480, overflow: 'hidden', justifyContent: 'center' }]}><TicketVideoBackground /><View style={{ width: '100%', maxWidth: 850, minWidth: 0 }}>
         <T variant="label" color="#FFFFFF" style={{ marginBottom: 18 }}>{ct('boxoffice')} · {ct('finals')}</T>

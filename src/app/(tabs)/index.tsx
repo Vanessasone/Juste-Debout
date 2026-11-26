@@ -1,3 +1,4 @@
+import { BrasilTickets } from '@/components/BrasilTickets';
 import { EventPoster } from '@/components/EventPoster';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -149,6 +150,7 @@ export default function Home() {
       <AppSwitcher current="jd" />
 
       <InstallPrompt />
+      <BrasilTickets />
       <EventPoster />
 
       {/* Bannière DIRECT — visible seulement pendant une diffusion */}
