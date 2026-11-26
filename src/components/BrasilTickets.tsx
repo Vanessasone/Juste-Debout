@@ -7,45 +7,65 @@ import { Radius, Space } from '@/constants/brand';
 import { BrasilTicketClick, trackBrasilTicketClick } from '@/lib/brasilTicketClicks';
 import { useI18n } from '@/lib/i18n';
 
-const SYMPLA_URL = 'https://bileto.sympla.com.br/event/130827';
+const COMPETITION_URL = 'https://bileto.sympla.com.br/event/130827';
+const WORKSHOPS_URL = 'https://bileto.sympla.com.br/event/130826';
+const WORKSHOPS_END = Date.parse('2026-12-03T00:00:00-03:00');
 const EVENT_DAY_END = Date.parse('2026-12-05T00:00:00-03:00');
 
 const copy = {
   pt: {
-    date: '4 de dezembro de 2026',
-    format: 'Seletiva oficial de street dance',
-    details: 'Ingressos para a competição na Arena Dicró, no Rio de Janeiro. A Sympla gerencia a compra e a emissão dos ingressos.',
+    competitionDate: '4 de dezembro de 2026',
+    workshopsDate: '1 e 2 de dezembro de 2026',
+    format: 'Competição e workshops de street dance',
+    competition: 'Competição',
+    workshops: 'Workshops',
+    details: 'A compra e a emissão dos ingressos são feitas pela Sympla.',
     explore: 'Ver ingressos',
-    book: 'Comprar na Sympla',
+    competitionBooking: 'Comprar ingressos da competição',
+    workshopsBooking: 'Reservar workshops',
     ended: 'Evento encerrado',
   },
   fr: {
-    date: '4 décembre 2026',
-    format: 'Présélection officielle de street dance',
-    details: 'Billets pour la compétition à l’Arena Dicró à Rio de Janeiro. L’achat et l’émission des billets se font sur Sympla.',
+    competitionDate: '4 décembre 2026',
+    workshopsDate: '1er et 2 décembre 2026',
+    format: 'Compétition et workshops de street dance',
+    competition: 'Compétition',
+    workshops: 'Workshops',
+    details: 'L’achat et l’émission des billets se font sur Sympla.',
     explore: 'Voir les billets',
-    book: 'Réserver sur Sympla',
+    competitionBooking: 'Réserver la compétition',
+    workshopsBooking: 'Réserver les workshops',
     ended: 'Événement terminé',
   },
   en: {
-    date: '4 December 2026',
-    format: 'Official street dance qualifier',
-    details: 'Tickets for the competition at Arena Dicró in Rio de Janeiro. Sympla handles purchases and issues tickets.',
+    competitionDate: '4 December 2026',
+    workshopsDate: '1 and 2 December 2026',
+    format: 'Street dance competition and workshops',
+    competition: 'Competition',
+    workshops: 'Workshops',
+    details: 'Sympla handles purchases and issues tickets.',
     explore: 'View tickets',
-    book: 'Book on Sympla',
+    competitionBooking: 'Book competition tickets',
+    workshopsBooking: 'Book workshops',
     ended: 'Event ended',
   },
 };
 
 type BrasilTicketsProps =
   | { details: true; source?: never }
-  | { details?: false; source: Exclude<BrasilTicketClick, 'sympla'> };
+  | { details?: false; source: Exclude<BrasilTicketClick, 'sympla' | 'sympla_workshops'> };
 
-export function BrasilTickets({ details = false, source }: BrasilTicketsProps) {
+export function BrasilTickets(props: BrasilTicketsProps) {
+  const { details } = props;
   const { locale } = useI18n();
   const language = locale.split('-')[0];
   const labels = language === 'pt' ? copy.pt : language === 'fr' ? copy.fr : copy.en;
-  const ended = Date.now() >= EVENT_DAY_END;
+  const now = Date.now();
+  const ended = now >= EVENT_DAY_END;
+  const bookings = [
+    { source: 'sympla_workshops', title: labels.workshops, date: labels.workshopsDate, label: labels.workshopsBooking, url: WORKSHOPS_URL, ended: now >= WORKSHOPS_END },
+    { source: 'sympla', title: labels.competition, date: labels.competitionDate, label: labels.competitionBooking, url: COMPETITION_URL, ended },
+  ] as const;
 
   if (ended && !details) return null;
 
@@ -66,18 +86,35 @@ export function BrasilTickets({ details = false, source }: BrasilTicketsProps) {
       <View style={styles.date}>
         <Ionicons name="location-outline" size={17} color="#B5FC44" />
         <T variant="small" color="#E5E9DE" style={styles.dateText}>
-          Rio de Janeiro · Arena Dicró · {labels.date}
+          Rio de Janeiro · Arena Dicró
         </T>
       </View>
-      {details && <T color="#E5E9DE" style={styles.description}>{labels.details}</T>}
-      {ended ? (
-        <T variant="label" color="#B5FC44">{labels.ended}</T>
+      {details ? (
+        <>
+          <T color="#E5E9DE" style={styles.description}>{labels.details}</T>
+          <View style={styles.bookings}>
+            {bookings.map((booking) => (
+              <View key={booking.source} style={styles.booking}>
+                <T variant="h3" color="#FFFFFF">{booking.title}</T>
+                <T variant="small" color="#E5E9DE">{booking.date}</T>
+                {booking.ended ? (
+                  <T variant="small" color="#E5E9DE">{labels.ended}</T>
+                ) : (
+                  <Link href={booking.url} asChild onPress={() => trackBrasilTicketClick(booking.source)}>
+                    <Pressable accessibilityRole="link" style={styles.button}>
+                      <T variant="label" color="#152114" style={styles.buttonText}>{booking.label}</T>
+                    </Pressable>
+                  </Link>
+                )}
+              </View>
+            ))}
+          </View>
+        </>
       ) : (
-        <Link href={details ? SYMPLA_URL : '/brasil'} asChild
-          onPress={() => trackBrasilTicketClick(source ?? 'sympla')}>
+        <Link href="/brasil" asChild onPress={() => trackBrasilTicketClick(props.source)}>
           <Pressable accessibilityRole="link" style={styles.button}>
             <Ionicons name="ticket-outline" size={20} color="#152114" />
-            <T variant="label" color="#152114">{details ? labels.book : labels.explore}</T>
+            <T variant="label" color="#152114" style={styles.buttonText}>{labels.explore}</T>
           </Pressable>
         </Link>
       )}
@@ -115,6 +152,17 @@ const styles = StyleSheet.create({
   date: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dateText: { flexShrink: 1 },
   description: { marginVertical: Space.sm, maxWidth: 500 },
+  bookings: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  booking: {
+    flexGrow: 1,
+    flexBasis: 250,
+    borderWidth: 1,
+    borderColor: '#486248',
+    borderRadius: Radius.lg,
+    padding: Space.md,
+    gap: 8,
+  },
+  buttonText: { flexShrink: 1 },
   button: {
     backgroundColor: '#B5FC44',
     borderRadius: Radius.xl,

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-export type BrasilTicketClick = 'home' | 'boxoffice' | 'tour' | 'sympla';
+export type BrasilTicketClick = 'home' | 'boxoffice' | 'tour' | 'sympla' | 'sympla_workshops';
 
 export function trackBrasilTicketClick(source: BrasilTicketClick) {
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
