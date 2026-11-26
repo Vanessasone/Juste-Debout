@@ -51,12 +51,14 @@ export function BrasilTickets({ details = false, source }: BrasilTicketsProps) {
 
   return (
     <View style={[styles.card, details && styles.details]}>
-      <Image
-        source={require('../../assets/images/juste-debout-rio-2026.jpg')}
-        accessible={false}
-        resizeMode="contain"
-        style={styles.poster}
-      />
+      <View style={styles.posterFrame}>
+        <Image
+          source={require('../../assets/images/juste-debout-rio-2026.jpg')}
+          accessible={false}
+          resizeMode="contain"
+          style={styles.poster}
+        />
+      </View>
       <T variant="label" color="#B5FC44">{labels.format}</T>
       <T variant={details ? 'title' : 'h2'} color="#FFFFFF" style={styles.title}>
         Juste Debout Brasil
@@ -100,14 +102,15 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingVertical: 32,
   },
-  poster: {
+  posterFrame: {
     width: '100%',
-    height: undefined,
     aspectRatio: 1536 / 828,
     maxWidth: 740,
     alignSelf: 'center',
     borderRadius: Radius.md,
+    overflow: 'hidden',
   },
+  poster: { width: '100%', height: '100%' },
   title: { marginTop: 2 },
   date: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dateText: { flexShrink: 1 },
