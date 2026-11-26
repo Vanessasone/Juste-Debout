@@ -150,7 +150,7 @@ export default function Home() {
       <AppSwitcher current="jd" />
 
       <InstallPrompt />
-      <BrasilTickets />
+      <BrasilTickets source="home" />
       <EventPoster />
 
       {/* Bannière DIRECT — visible seulement pendant une diffusion */}

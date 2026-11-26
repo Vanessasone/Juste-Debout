@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 
-import { Vitruve } from '@/components/Logo';
 import { T } from '@/components/ui';
 import { Radius, Space } from '@/constants/brand';
+import { BrasilTicketClick, trackBrasilTicketClick } from '@/lib/brasilTicketClicks';
 import { useI18n } from '@/lib/i18n';
 
 const SYMPLA_URL = 'https://bileto.sympla.com.br/event/130827';
@@ -37,7 +37,11 @@ const copy = {
   },
 };
 
-export function BrasilTickets({ details = false }: { details?: boolean }) {
+type BrasilTicketsProps =
+  | { details: true; source?: never }
+  | { details?: false; source: Exclude<BrasilTicketClick, 'sympla'> };
+
+export function BrasilTickets({ details = false, source }: BrasilTicketsProps) {
   const { locale } = useI18n();
   const language = locale.split('-')[0];
   const labels = language === 'pt' ? copy.pt : language === 'fr' ? copy.fr : copy.en;
@@ -47,9 +51,12 @@ export function BrasilTickets({ details = false }: { details?: boolean }) {
 
   return (
     <View style={[styles.card, details && styles.details]}>
-      <View style={styles.watermark} pointerEvents="none" importantForAccessibility="no-hide-descendants">
-        <Vitruve size={164} color="#B5FC44" opacity={0.15} />
-      </View>
+      <Image
+        source={require('../../assets/images/juste-debout-rio-2026.jpg')}
+        accessible={false}
+        resizeMode="contain"
+        style={styles.poster}
+      />
       <T variant="label" color="#B5FC44">{labels.format}</T>
       <T variant={details ? 'title' : 'h2'} color="#FFFFFF" style={styles.title}>
         Juste Debout Brasil
@@ -64,7 +71,8 @@ export function BrasilTickets({ details = false }: { details?: boolean }) {
       {ended ? (
         <T variant="label" color="#B5FC44">{labels.ended}</T>
       ) : (
-        <Link href={details ? SYMPLA_URL : '/brasil'} asChild>
+        <Link href={details ? SYMPLA_URL : '/brasil'} asChild
+          onPress={() => trackBrasilTicketClick(source ?? 'sympla')}>
           <Pressable accessibilityRole="link" style={styles.button}>
             <Ionicons name="ticket-outline" size={20} color="#152114" />
             <T variant="label" color="#152114">{details ? labels.book : labels.explore}</T>
@@ -92,7 +100,14 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingVertical: 32,
   },
-  watermark: { position: 'absolute', right: -18, top: -16 },
+  poster: {
+    width: '100%',
+    height: undefined,
+    aspectRatio: 1536 / 828,
+    maxWidth: 740,
+    alignSelf: 'center',
+    borderRadius: Radius.md,
+  },
   title: { marginTop: 2 },
   date: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dateText: { flexShrink: 1 },
