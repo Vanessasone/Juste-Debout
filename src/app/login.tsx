@@ -51,6 +51,9 @@ export default function Login() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const emailInput = useRef<TextInput>(null);
+  const passwordInput = useRef<TextInput>(null);
+  const readEmail = () => readLoginField(emailInput.current, email).trim().toLowerCase();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -66,7 +69,7 @@ export default function Login() {
   const [cruiseLinkAfter, setCruiseLinkAfter] = useState(0);
   const sendCruiseLink = async () => {
     if (loading) return;
-    const address = email.trim().toLowerCase();
+    const address = readEmail();
     setError(null); setInfo(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setError(pr('invalidEmail')); return; }
     if (Date.now() < cruiseLinkAfter) { setError(pr('cooldown')); return; }
@@ -87,13 +90,14 @@ export default function Login() {
 
   const resendConfirmation = async () => {
     if (loading) return;
+    const address = readEmail();
     setError(null); setInfo(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(pr('invalidEmail')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setError(pr('invalidEmail')); return; }
     if (Date.now() < resendAfter) { setError(pr('cooldown')); return; }
     setLoading(true);
     try {
       if (cruiseLogin && typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
-      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: callback } });
+      const { error } = await supabase.auth.resend({ type: 'signup', email: address, options: { emailRedirectTo: callback } });
       if (error) throw error;
       setResendAfter(Date.now() + 60000);
       setInfo(ct('resendInfo'));
@@ -103,10 +107,11 @@ export default function Login() {
 
   const submit = async () => {
     if (loading) return;
-    const address = email.trim().toLowerCase();
+    const address = readEmail();
+    const submittedPassword = readLoginField(passwordInput.current, password);
     setError(null);
     setInfo(null);
-    if (!address || !password) {
+    if (!address || !submittedPassword) {
       setError(t('auth.missingCreds'));
       return;
     }
@@ -118,7 +123,7 @@ export default function Login() {
         if (cruiseLogin && typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
         const { data, error } = await supabase.auth.signUp({
           email: address,
-          password,
+          password: submittedPassword,
           options: {
             data: { full_name: name.trim() },
             emailRedirectTo: callback,
@@ -135,7 +140,7 @@ export default function Login() {
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: address,
-          password,
+          password: submittedPassword,
         });
         if (error) throw error;
         if (!data.session?.user) throw new Error('jd_session_missing');
@@ -224,17 +229,19 @@ export default function Login() {
             <Field
               icon="mail"
               placeholder={t('auth.email')}
-              value={email}
+              inputRef={emailInput}
+              value={Platform.OS === 'web' ? undefined : email}
               onChangeText={setEmail}
               keyboardType="email-address"
-              autoComplete="email"
+              autoComplete={mode === 'signin' ? 'username' : 'email'}
               autoCorrect={false}
               autoCapitalize="none"
             />
             <Field
               icon="lock-closed"
               placeholder={t('auth.password')}
-              value={password}
+              inputRef={passwordInput}
+              value={Platform.OS === 'web' ? undefined : password}
               onChangeText={setPassword}
               secureTextEntry
               autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
@@ -312,14 +319,23 @@ export default function Login() {
   );
 }
 
-function Field(props: React.ComponentProps<typeof TextInput> & { icon: keyof typeof Ionicons.glyphMap }) {
-  const { icon, ...rest } = props;
+// React Native Web forwards the DOM input. Safari Password AutoFill may set
+// its value without firing change; leaving web fields uncontrolled preserves it.
+function readLoginField(input: TextInput | null, fallback: string): string {
+  if (Platform.OS !== 'web') return fallback;
+  const value = (input as unknown as { value?: unknown } | null)?.value;
+  return typeof value === 'string' ? value : fallback;
+}
+
+function Field(props: React.ComponentProps<typeof TextInput> & { icon: keyof typeof Ionicons.glyphMap; inputRef?: React.Ref<TextInput> }) {
+  const { icon, inputRef, ...rest } = props;
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   return (
     <View style={styles.field}>
       <Ionicons name={icon} size={18} color={c.textMute} />
       <TextInput
+        ref={inputRef}
         {...rest}
         placeholderTextColor={c.textMute}
         style={styles.input}
