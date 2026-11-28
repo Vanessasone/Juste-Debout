@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { ActivityIndicator, Pressable, TextInput, View, Platform } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Screen, PageHeader, T } from '@/components/ui';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { useColors } from '@/lib/theme';
@@ -11,6 +11,7 @@ export function PasswordResetScreen({ update = false }: { update?: boolean }) {
   const c = useColors();
   const t = usePasswordResetText();
   const router = useRouter();
+  const cruise = useLocalSearchParams<{returnTo?: string}>().returnTo === 'cruise';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -37,9 +38,10 @@ export function PasswordResetScreen({ update = false }: { update?: boolean }) {
     if (!update && Date.now() - lastSent < 60000) { setError(t('cooldown')); return; }
     setBusy(true);
     try {
+      if (!update && cruise && Platform.OS === 'web') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
       const { error } = update
         ? await supabase.auth.updateUser({ password })
-        : await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: 'https://justedeboutapp.com/auth-callback' });
+        : await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: cruise ? 'https://justedeboutapp.com/auth-callback?returnTo=cruise' : 'https://justedeboutapp.com/auth-callback' });
       if (error) throw error;
       if (!update) setLastSent(Date.now());
       setPassword(''); setConfirm(''); setDone(true);
@@ -62,8 +64,8 @@ export function PasswordResetScreen({ update = false }: { update?: boolean }) {
     </View>}
     {!!error && <T variant="small" color={c.danger} style={{ marginTop: 16 }}>{error}</T>}
     {done && <T variant="small" style={{ marginTop: 24 }}>{t(update ? 'saved' : 'sent')}</T>}
-    {done && update && <Pressable accessibilityRole="button" onPress={() => router.replace('/recover-tickets')} style={{ padding: 18, marginTop: 16, backgroundColor: c.primary, borderRadius: 30 }}><T color={c.black}>{t('tickets')}</T></Pressable>}
-    {update && !ready && !!error && <Pressable accessibilityRole="button" onPress={() => router.replace('/forgot-password')} style={{ padding: 16 }}><T color={c.accent}>{t('send')}</T></Pressable>}
-    <Pressable accessibilityRole="button" onPress={() => router.replace('/login')} style={{ paddingVertical: 20 }}><T variant="small" color={c.accent}>{t('back')}</T></Pressable>
+    {done && update && <Pressable accessibilityRole="button" onPress={() => router.replace(cruise ? '/cruise' : '/recover-tickets')} style={{ padding: 18, marginTop: 16, backgroundColor: c.primary, borderRadius: 30 }}><T color={c.black}>{cruise ? 'Juste Debout Cruise' : t('tickets')}</T></Pressable>}
+    {update && !ready && !!error && <Pressable accessibilityRole="button" onPress={() => router.replace(cruise ? '/forgot-password?returnTo=cruise' : '/forgot-password')} style={{ padding: 16 }}><T color={c.accent}>{t('send')}</T></Pressable>}
+    <Pressable accessibilityRole="button" onPress={() => router.replace(cruise ? '/login?mode=signin&returnTo=cruise' : '/login')} style={{ paddingVertical: 20 }}><T variant="small" color={c.accent}>{t('back')}</T></Pressable>
   </Screen>;
 }

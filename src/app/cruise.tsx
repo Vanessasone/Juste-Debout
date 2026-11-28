@@ -45,7 +45,7 @@ const ICONS = { journey: 'compass-outline', schedule: 'calendar-outline', practi
 export default function Cruise() {
   const c = useColors();
   const router = useRouter();
-  const { session, initializing } = useAuth();
+  const { session, initializing, signOut } = useAuth();
   const { locale } = useI18n();
   const [language, setLanguage] = useState<'fr' | 'en'>(locale === 'fr' ? 'fr' : 'en');
   const copy = COPY[language];
@@ -128,7 +128,14 @@ export default function Cruise() {
       <Ionicons name="lock-closed-outline" size={30} color={c.accent} />
       <T variant="h1" style={{ marginTop: 16 }}>{session ? copy.noAccess : copy.lockedTitle}</T>
       <T style={s.body} color={c.textDim}>{session ? copy.noAccessBody : copy.locked}</T>
-      {!session && <Action label={copy.login} onPress={() => router.push('/login?mode=signin&returnTo=cruise')} />}
+      {!session ? <>
+        <Action label={copy.login} onPress={() => router.push('/login?mode=signin&returnTo=cruise')} />
+        <Pressable accessibilityRole="button" onPress={() => router.push('/login?mode=signup&returnTo=cruise')} style={{ padding: 14, alignItems: 'center' }}><T color={c.accent}>{language === 'fr' ? 'Créer mon compte Juste Debout' : 'Create my Juste Debout account'}</T></Pressable>
+      </> : <>
+        <T style={s.meta} color={c.textDim}>{language === 'fr' ? 'Compte connecté' : 'Signed in as'} : {session.user.email}</T>
+        <Action label={copy.refresh} onPress={() => void load()} />
+        <Pressable accessibilityRole="button" onPress={async () => { try { await signOut(); router.replace('/login?mode=signin&returnTo=cruise'); } catch { setNotice(copy.error); } }} style={{ padding: 14, alignItems: 'center' }}><T color={c.accent}>{language === 'fr' ? 'Utiliser un autre compte' : 'Use a different account'}</T></Pressable>
+      </>}
     </Card> : <>
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? Palette.primary : c.surface }]} onPress={() => setEditionId(e.id)}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>

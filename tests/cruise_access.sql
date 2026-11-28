@@ -1,7 +1,7 @@
 -- Transactional access tests: every fixture is rolled back, no messages are sent.
 begin;
-select set_config('jd_cruise.test_member', (select id::text from auth.users where email_confirmed_at is not null and id <> 'ff295506-ddb5-4147-b6d0-6723f73de670' order by created_at limit 1), true);
-select set_config('jd_cruise.test_outsider', (select id::text from auth.users where email_confirmed_at is not null and id <> 'ff295506-ddb5-4147-b6d0-6723f73de670' order by created_at offset 1 limit 1), true);
+select set_config('jd_cruise.test_member', (select id::text from auth.users where email_confirmed_at is not null and not exists(select 1 from jd_cruise_private.managers m where m.user_id=auth.users.id) and not exists(select 1 from public.cruise_memberships m where m.user_id=auth.users.id or m.email=lower(auth.users.email)) order by created_at limit 1), true);
+select set_config('jd_cruise.test_outsider', (select id::text from auth.users where email_confirmed_at is not null and not exists(select 1 from jd_cruise_private.managers m where m.user_id=auth.users.id) and not exists(select 1 from public.cruise_memberships m where m.user_id=auth.users.id or m.email=lower(auth.users.email)) order by created_at offset 1 limit 1), true);
 insert into public.cruise_editions (id,title,starts_on,ends_on,published) values
  ('00000000-0000-4000-8000-00000000c001','Access test','2026-12-05','2026-12-12',true),
  ('00000000-0000-4000-8000-00000000c002','Other edition','2027-12-05','2027-12-12',true);

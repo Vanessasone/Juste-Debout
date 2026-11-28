@@ -78,6 +78,9 @@ function RootNavigator() {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
+        // Let Supabase finish sign-in / confirmation instead of reloading when
+        // a volunteer switches between Mail and the installed web app.
+        if (/^\/(?:cruise(?:-admin)?|login|auth-callback|forgot-password|reset-password)\/?$/.test(window.location.pathname)) return;
         const key = 'jd_last_refresh';
         const last = Number(sessionStorage.getItem(key) || '0');
         if (Date.now() - last > 30 * 60 * 1000) {

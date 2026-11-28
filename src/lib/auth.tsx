@@ -29,6 +29,15 @@ async function consumeSsoFromUrl(): Promise<void> {
   const refresh_token = params.get('refresh_token');
   if (!access_token || !refresh_token) return;
 
+  // A provider may fall back to the site root if a redirect is not allowed.
+  // Keep email auth in the callback so recovery and Cruise retain their flow.
+  const flow = params.get('type');
+  if (flow === 'magiclink' || flow === 'recovery' || flow === 'signup') {
+    const isCruise = window.sessionStorage.getItem('jd_cruise_auth_pending') === '1';
+    window.location.replace('/auth-callback' + (isCruise ? '?returnTo=cruise' : '') + window.location.hash);
+    return;
+  }
+
   const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
   if (error) throw error;
   if (!data.session) throw new Error('oauth_session_not_created');
@@ -128,7 +137,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initializing,
       signOut: async () => {
         if (session?.user.id) await clearOfflineCruise(session.user.id).catch(() => {});
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) throw error;
       },
     }),
     [session, initializing],

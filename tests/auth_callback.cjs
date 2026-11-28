@@ -57,5 +57,11 @@ async function runCase({ hash = '', search = '', draft = null, session = null, s
   assert.deepEqual(r.redirects, []);
   r = await runCase({ hash: '#type=magiclink', session });
   assert.deepEqual(r.redirects, ['/recover-tickets']);
-  console.log('11 isolated callback cases passed, including recovery and expired recovery; no account or payment created.');
+  r = await runCase({ search: '?returnTo=cruise', hash: '#access_token=fixture-access&refresh_token=fixture-refresh&type=signup', session });
+  assert.deepEqual(r.redirects, ['/cruise']);
+  r = await runCase({ search: '?returnTo=cruise', hash: '#access_token=fixture-access&refresh_token=fixture-refresh&type=recovery', session });
+  assert.deepEqual(r.redirects, ['/reset-password?returnTo=cruise']);
+  r = await runCase({ search: '?returnTo=cruise&error=access_denied', session });
+  assert.deepEqual(r.redirects, []);
+  console.log('14 isolated callback cases passed, including recovery and expired recovery; no account or payment created.');
 })().catch(error => { console.error(error); process.exit(1); });

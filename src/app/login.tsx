@@ -35,6 +35,7 @@ export default function Login() {
   const { locale, setLocale } = useI18n();
   const cruiseLogin = returnTo === 'cruise';
   const fr = locale === 'fr';
+  const callback = cruiseLogin ? 'https://justedeboutapp.com/auth-callback?returnTo=cruise' : 'https://justedeboutapp.com/auth-callback';
   useEffect(() => { if (lang && LANGUAGES.some(l => l.code === lang)) void setLocale(lang); }, [lang, setLocale]);
   const purchase = recover === '1';
   const [draft, setDraft] = useState<TicketDraft | null>(null);
@@ -64,6 +65,7 @@ export default function Login() {
     if (Date.now() < cruiseLinkAfter) { setError(pr('cooldown')); return; }
     setLoading(true);
     try {
+      if (typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
       const { error } = await supabase.auth.signInWithOtp({
         email: address,
         options: { shouldCreateUser: false, emailRedirectTo: 'https://justedeboutapp.com/auth-callback' },
@@ -83,7 +85,8 @@ export default function Login() {
     if (Date.now() < resendAfter) { setError(pr('cooldown')); return; }
     setLoading(true);
     try {
-      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: 'https://justedeboutapp.com/auth-callback' } });
+      if (cruiseLogin && typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
+      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: callback } });
       if (error) throw error;
       setResendAfter(Date.now() + 60000);
       setInfo(ct('resendInfo'));
@@ -102,12 +105,13 @@ export default function Login() {
     setLoading(true);
     try {
       if (mode === 'signup') {
+        if (cruiseLogin && typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             data: { full_name: name.trim() },
-            emailRedirectTo: 'https://justedeboutapp.com/auth-callback',
+            emailRedirectTo: callback,
           },
         });
         if (error) throw error;
@@ -220,7 +224,7 @@ export default function Login() {
               <T color={c.accent}>{fr ? 'Recevoir un lien de connexion par e-mail' : 'Email me a sign-in link'}</T>
             </Pressable>
           )}
-          <Pressable accessibilityRole="button" onPress={() => router.push('/forgot-password')} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{pr('forgot')}</T></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => router.push(cruiseLogin ? '/forgot-password?returnTo=cruise' : '/forgot-password')} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{pr('forgot')}</T></Pressable>
 
           <Pressable accessibilityRole="button" disabled={loading} onPress={() => void resendConfirmation()} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{ct('resendConfirmation')}</T></Pressable>
 
@@ -243,6 +247,7 @@ export default function Login() {
 
           {/* Bouton email */}
           <Pressable
+            accessibilityRole="button"
             onPress={submit}
             disabled={loading}
             style={[styles.cta, loading && { opacity: 0.7 }]}>
