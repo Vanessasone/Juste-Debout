@@ -6,7 +6,7 @@ import { LanguagePicker } from '@/components/LanguagePicker';
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -54,6 +54,13 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const responseY = useRef(0);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (!error && !info) return;
+    const frame = requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, responseY.current - 24), animated: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [error, info]);
 
   const [resendAfter, setResendAfter] = useState(0);
   const [cruiseLinkAfter, setCruiseLinkAfter] = useState(0);
@@ -95,19 +102,22 @@ export default function Login() {
   };
 
   const submit = async () => {
+    if (loading) return;
+    const address = email.trim().toLowerCase();
     setError(null);
     setInfo(null);
-    if (!email.trim() || !password) {
+    if (!address || !password) {
       setError(t('auth.missingCreds'));
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setError(pr('invalidEmail')); return; }
     if (mode === 'signup' && purchase && !name.trim()) { setError(ct('invalidContact')); return; }
     setLoading(true);
     try {
       if (mode === 'signup') {
         if (cruiseLogin && typeof window !== 'undefined') window.sessionStorage.setItem('jd_cruise_auth_pending', '1');
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: address,
           password,
           options: {
             data: { full_name: name.trim() },
@@ -119,17 +129,26 @@ export default function Login() {
         if (!data.session) {
           setInfo(ct('signupInfo'));
           setMode('signin');
+        } else if (cruiseLogin) {
+          router.replace('/cruise');
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: address,
           password,
         });
         if (error) throw error;
+        if (!data.session?.user) throw new Error('jd_session_missing');
+        if (cruiseLogin) router.replace('/cruise');
       }
-      // La redirection est gérée automatiquement par le garde d'auth (_layout).
+      // Le garde d’auth conserve la récupération des billets pour la connexion générale.
     } catch (e: any) {
-      setError(traduireErreur(e?.message ?? '', t));
+      const message = e?.message ?? '';
+      setError(message === 'jd_session_missing'
+        ? (fr ? 'La session n’a pas pu être ouverte. Réessaie ou utilise la connexion par e-mail.' : 'We could not start your session. Try again or sign in by email.')
+        : /failed to fetch|network|load failed|timeout/i.test(message)
+          ? (fr ? 'La connexion au serveur a échoué. Vérifie ta connexion Internet et réessaie.' : 'Could not reach the server. Check your internet connection and try again.')
+          : traduireErreur(message, t));
     } finally {
       setLoading(false);
     }
@@ -141,6 +160,7 @@ export default function Login() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={[
             styles.scroll,
             { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 30 },
@@ -207,6 +227,8 @@ export default function Login() {
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
+              autoComplete="email"
+              autoCorrect={false}
               autoCapitalize="none"
             />
             <Field
@@ -215,6 +237,9 @@ export default function Login() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+              returnKeyType="go"
+              onSubmitEditing={() => void submit()}
               autoCapitalize="none"
             />
           </View>
@@ -228,8 +253,9 @@ export default function Login() {
 
           <Pressable accessibilityRole="button" disabled={loading} onPress={() => void resendConfirmation()} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{ct('resendConfirmation')}</T></Pressable>
 
+          <View onLayout={event => { responseY.current = event.nativeEvent.layout.y; }}>
           {error && (
-            <View style={styles.alert}>
+            <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.alert}>
               <Ionicons name="alert-circle" size={16} color={c.danger} />
               <T variant="small" color={c.danger} style={{ flex: 1, marginLeft: 8 }}>
                 {error}
@@ -244,6 +270,8 @@ export default function Login() {
               </T>
             </View>
           )}
+
+          </View>
 
           {/* Bouton email */}
           <Pressable
@@ -340,7 +368,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   input: {
     flex: 1,
     color: c.text,
-    fontSize: 15,
+    fontSize: 16,
     paddingVertical: 15,
     marginLeft: 10,
   },
