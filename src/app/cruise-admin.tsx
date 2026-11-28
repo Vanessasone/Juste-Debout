@@ -3,12 +3,14 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Palette } from '@/constants/brand';
-import { CruiseContent, CruiseEdition, CruiseKind, CruiseMembership, cruiseDate, getCruise, isCruiseManager } from '@/lib/cruise';
+import { CruiseContent, CruiseEdition, CruiseKind, CruiseMembership, CruiseSegment, CruiseRole, cruiseDate, getCruise, isCruiseManager } from '@/lib/cruise';
 import { supabase } from '@/lib/supabase';
 import { useColors } from '@/lib/theme';
 
 const LABELS: Record<CruiseKind, string> = { journey: 'Mon voyage', schedule: 'Programme', practical: 'Infos pratiques', announcement: 'Annonces' };
-const blank = { title: '', title_en: '', body: '', body_en: '', starts_at: '', ends_at: '', location: '', kind: 'journey' as CruiseKind, published: false, pinned: false };
+const SEGMENTS = { land: 'Terre', sea: 'Mer', both: 'Terre + Mer' };
+const ROLES = { traveler: 'Client', guest: 'Invité', artist: 'Artiste', staff: 'Équipe', companion: 'Accompagnant' };
+const blank = { segment: 'both' as CruiseSegment, title: '', title_en: '', body: '', body_en: '', starts_at: '', ends_at: '', location: '', kind: 'journey' as CruiseKind, published: false, pinned: false };
 
 export default function CruiseAdmin() {
   const c = useColors();
@@ -26,6 +28,8 @@ export default function CruiseAdmin() {
   const [panel, setPanel] = useState<'content' | 'members' | 'edition'>('content');
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ ...blank });
+  const [memberSegment, setMemberSegment] = useState<CruiseSegment | null>(null);
+  const [memberRole, setMemberRole] = useState<CruiseRole>('traveler');
   const [emails, setEmails] = useState('');
   const edition = editions.find(e => e.id === editionId);
 
@@ -50,7 +54,7 @@ export default function CruiseAdmin() {
   }
   function editContent(item: CruiseContent) {
     setEditing(item.id);
-    setForm({ kind: item.kind, title: item.title, title_en: item.title_en, body: item.body, body_en: item.body_en, starts_at: item.starts_at ?? '', ends_at: item.ends_at ?? '', location: item.location, pinned: item.pinned, published: item.published });
+    setForm({ segment: item.segment, kind: item.kind, title: item.title, title_en: item.title_en, body: item.body, body_en: item.body_en, starts_at: item.starts_at ?? '', ends_at: item.ends_at ?? '', location: item.location, pinned: item.pinned, published: item.published });
     setMessage('Le contenu est ouvert dans le formulaire ci-dessus.');
     scroll.current?.scrollTo({ y: 0, animated: true });
   }
@@ -77,10 +81,11 @@ export default function CruiseAdmin() {
     }, 'Informations du voyage enregistrées.');
   }
   async function addMembers() {
+    if (!memberSegment) { setMessage('Sélectionnez le parcours confirmé.'); return; }
     const list = [...new Set(emails.split(/[\n;,]+/).map(email => email.trim().toLowerCase()).filter(Boolean))];
     if (!list.length || list.length > 500 || list.some(email => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) { setMessage('Indiquez des adresses e-mail valides, une par ligne (500 maximum).'); return; }
     await run(async () => {
-      const { error } = await supabase.from('cruise_memberships').upsert(list.map(email => ({ edition_id: editionId, email, status: 'confirmed' })), { onConflict: 'edition_id,email' });
+      const { error } = await supabase.from('cruise_memberships').upsert(list.map(email => ({ edition_id: editionId, email, segment: memberSegment, participant_role: memberRole, status: 'confirmed' })), { onConflict: 'edition_id,email' });
       if (error) throw error;
       setEmails('');
     }, `${list.length} accès confirmé(s). Aucun e-mail d’invitation n’a été envoyé.`);
@@ -94,6 +99,7 @@ export default function CruiseAdmin() {
       {panel === 'content' && <>
         <Card><T variant="h1">{editing ? 'Modifier le contenu' : 'Nouveau contenu'}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{(Object.keys(LABELS) as CruiseKind[]).map(kind => <Button key={kind} label={LABELS[kind]} active={form.kind === kind} onPress={() => setForm({ ...form, kind })} />)}</View>
+          <T style={{marginTop: 16}}>Visibilité du contenu</T><View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>{(Object.keys(SEGMENTS) as CruiseSegment[]).map(segment => <Button key={segment} label={segment === 'both' ? 'Commun aux parcours' : SEGMENTS[segment]} active={form.segment === segment} onPress={() => setForm({...form,segment})} />)}</View>
           <Field label="Titre en français" value={form.title} onChangeText={title => setForm({ ...form, title })} />
           <Field label="Texte en français" value={form.body} multiline onChangeText={body => setForm({ ...form, body })} />
           <Field label="Title in English (facultatif)" value={form.title_en} onChangeText={title_en => setForm({ ...form, title_en })} />
@@ -106,16 +112,18 @@ export default function CruiseAdmin() {
           <Button label={busy ? 'Enregistrement…' : form.published ? 'Enregistrer et publier' : 'Enregistrer le brouillon'} disabled={busy} onPress={() => void saveContent()} />
           {editing && <Button label="Annuler la modification" onPress={() => { setEditing(null); setForm({ ...blank }); }} />}
         </Card>
-        {contents.filter(i => i.edition_id === editionId).map(item => <Card key={item.id}><T color={c.accent}>{LABELS[item.kind]} · {item.published ? 'Publié' : 'Brouillon'}</T><T variant="h1" style={{ marginTop: 8 }}>{item.title}</T>{item.starts_at && <T>{cruiseDate(item.starts_at, edition?.timezone ?? 'America/Sao_Paulo', 'fr')}</T>}<T style={{ marginTop: 8 }} numberOfLines={3}>{item.body}</T><Button label="Modifier" onPress={() => editContent(item)} /><Button disabled={busy} label={item.published ? 'Repasser en brouillon' : 'Publier'} onPress={() => { if (!item.published && item.kind === 'schedule' && !item.starts_at) { setMessage('Ajoutez un horaire de début avant de publier cette activité.'); return; } void run(async () => { const { error } = await supabase.from('cruise_content').update({ published: !item.published, updated_at: new Date().toISOString() }).eq('id', item.id).select('id').single(); if (error) throw error; }, 'Visibilité mise à jour.'); }} /></Card>)}
+        {contents.filter(i => i.edition_id === editionId).map(item => <Card key={item.id}><T color={c.accent}>{LABELS[item.kind]} · {item.segment === 'both' ? 'Commun' : SEGMENTS[item.segment]} · {item.published ? 'Publié' : 'Brouillon'}</T><T variant="h1" style={{ marginTop: 8 }}>{item.title}</T>{item.starts_at && <T>{cruiseDate(item.starts_at, edition?.timezone ?? 'America/Sao_Paulo', 'fr')}</T>}<T style={{ marginTop: 8 }} numberOfLines={3}>{item.body}</T><Button label="Modifier" onPress={() => editContent(item)} /><Button disabled={busy} label={item.published ? 'Repasser en brouillon' : 'Publier'} onPress={() => { if (!item.published && item.kind === 'schedule' && !item.starts_at) { setMessage('Ajoutez un horaire de début avant de publier cette activité.'); return; } void run(async () => { const { error } = await supabase.from('cruise_content').update({ published: !item.published, updated_at: new Date().toISOString() }).eq('id', item.id).select('id').single(); if (error) throw error; }, 'Visibilité mise à jour.'); }} /></Card>)}
       </>}
       {panel === 'members' && <>
         <Card><T variant="h1">Activer les accès confirmés</T><T style={{ fontSize: 16, lineHeight: 24, marginVertical: 12 }}>Ajoutez uniquement les voyageurs dont la réservation est confirmée. Chaque adresse correspond au compte personnel d’un voyageur. Le compte doit avoir une adresse e-mail vérifiée. Aucun achat Paris n’est nécessaire.</T>
+          <T>Parcours confirmé</T><View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>{(Object.keys(SEGMENTS) as CruiseSegment[]).map(segment => <Button key={segment} label={SEGMENTS[segment]} active={memberSegment === segment} onPress={() => setMemberSegment(segment)} />)}</View>
+          <T style={{marginTop: 16}}>Rôle</T><View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>{(Object.keys(ROLES) as CruiseRole[]).map(role => <Button key={role} label={ROLES[role]} active={memberRole === role} onPress={() => setMemberRole(role)} />)}</View>
           <Field label="Adresses e-mail · une par ligne" value={emails} multiline onChangeText={setEmails} />
-          <Button label="Confirmer les accès de cette liste" disabled={busy || !editionId} onPress={() => void addMembers()} />
+          <Button label="Confirmer les accès de cette liste" disabled={busy || !editionId || !memberSegment} onPress={() => void addMembers()} />
           <T style={{ fontSize: 14, marginTop: 12 }} color={c.textDim}>Cette action active l’accès dans l’application. Elle n’envoie aucun message aux voyageurs.</T>
         </Card>
         <T variant="h2">{members.filter(m => m.edition_id === editionId && m.status === 'confirmed').length} accès confirmés</T>
-        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
+        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T>{member.segment ? SEGMENTS[member.segment] : 'Parcours à attribuer'} · {ROLES[member.participant_role]}</T><T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
       </>}
       {panel === 'edition' && editionDraft && <Card><T variant="h1">Informations du voyage</T>
         <Field label="Titre" value={editionDraft.title} onChangeText={title => setEditionDraft({ ...editionDraft, title })} />

@@ -8,7 +8,7 @@ import { Font, Palette } from '@/constants/brand';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { useColors } from '@/lib/theme';
-import { clearOfflineCruise, CruiseKind, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
+import { clearOfflineCruise, CruiseKind, CruiseSegment, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
 import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
 
 const COPY = {
@@ -51,6 +51,7 @@ export default function Cruise() {
   const copy = COPY[language];
   const [snapshot, setSnapshot] = useState<CruiseSnapshot | null>(null);
   const [editionId, setEditionId] = useState('');
+  const [segment, setSegment] = useState<CruiseSegment>('both');
   const [kind, setKind] = useState<CruiseKind>('journey');
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -108,16 +109,21 @@ export default function Cruise() {
     } catch { setNotice(copy.saveError); }
     finally { setSaving(false); }
   }
-  const items = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.kind === kind && item.published && (!favoritesOnly || kind !== 'schedule' || choices.favorites.includes(item.id)));
+  const access = manager ? 'both' : snapshot?.segments?.[editionId];
+  const selectedSegment = access === 'both' ? segment : access;
+  const segments = language === 'fr' ? { land: 'Terre · Rio', sea: 'Mer · Santos', both: 'Terre + Mer' } : { land: 'Land · Rio', sea: 'Sea · Santos', both: 'Land + Sea' };
+  const items = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.kind === kind && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment) && (!favoritesOnly || kind !== 'schedule' || choices.favorites.includes(item.id)));
   return <Screen><View style={s.container}>
-    <PageHeader title="JUSTE DEBOUT CRUISE" />
+    <PageHeader title="JUSTE DEBOUT CRUISE III" />
     <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? Palette.primary : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
     <View style={s.hero}>
       <Wordmark height={24} color="#fff" />
-      <View style={s.heroMeta}><T style={s.eyebrow} color={Palette.primary}>{copy.eyebrow}</T><Ionicons name="boat-outline" size={40} color={Palette.primary} /></View>
+      <T color="#AAFF00" style={{ marginTop: 18, fontWeight: '800', letterSpacing: 2 }}>BRASIL 2026</T>
+      <View style={s.heroMeta}><T style={s.eyebrow} color="#FF8DB4">{copy.eyebrow}</T><Ionicons name="boat-outline" size={40} color={Palette.primary} /></View>
       <T style={s.headline} color="#fff">{copy.title}</T>
       <T style={s.intro} color="#ddd">{copy.intro}</T>
     </View>
+    <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || access === 'both' || access === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? '#AAFF00' : '#FF5B92', borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
     {(initializing || loading) ? <ActivityIndicator style={{ margin: 32 }} color={c.accent} /> : error ? <Card><T>{copy.error}</T><Action label={copy.refresh} onPress={() => void load()} /></Card> : !edition ? <Card>
       <Ionicons name="lock-closed-outline" size={30} color={c.accent} />
       <T variant="h1" style={{ marginTop: 16 }}>{session ? copy.noAccess : copy.lockedTitle}</T>
@@ -127,6 +133,7 @@ export default function Cruise() {
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? Palette.primary : c.surface }]} onPress={() => setEditionId(e.id)}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
       {offline && <Card style={{ borderColor: c.accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
+      {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => setSegment(v)} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? '#FF5B92' : '#AAFF00') : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? c.accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? c.accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? c.accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
       {kind === 'journey' && <Card style={{ marginBottom: 16 }}><T style={s.body}>{(language === 'en' ? edition.introduction_en || edition.introduction : edition.introduction) || copy.pending}</T></Card>}
       {kind === 'schedule' && <><View style={s.row}>{[false, true].map(value => <Pressable key={String(value)} style={[s.pill, { backgroundColor: favoritesOnly === value ? Palette.primary : c.surface, borderColor: c.border }]} onPress={() => setFavoritesOnly(value)}><T color={favoritesOnly === value ? '#000' : c.text}>{value ? copy.favorites : copy.all}</T></Pressable>)}</View><T style={s.meta} color={c.textDim}>{copy.timezone} {edition.timezone}</T></>}
@@ -149,7 +156,7 @@ function Action({ label, onPress, disabled = false }: { label: string; onPress: 
 }
 const s = StyleSheet.create({
   container: { maxWidth: 880, width: '100%', alignSelf: 'center' }, languages: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 12 },
-  hero: { backgroundColor: '#111', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#333' },
+  hero: { backgroundColor: '#28101F', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#FF1F6E' },
   heroMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 28 },
   eyebrow: { fontSize: 14, letterSpacing: 1, flex: 1 }, headline: { fontFamily: Font.screamer, fontSize: 64, lineHeight: 64, marginTop: 8 }, intro: { fontSize: 17, lineHeight: 25, marginTop: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }, pill: { borderRadius: 24, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },

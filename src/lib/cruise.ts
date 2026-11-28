@@ -5,28 +5,37 @@ export type CruiseEdition = {
   id: string; title: string; ship: string; starts_on: string; ends_on: string;
   timezone: string; introduction: string; introduction_en: string; published: boolean;
 };
+export type CruiseSegment = 'land' | 'sea' | 'both';
+export type CruiseRole = 'traveler' | 'guest' | 'artist' | 'staff' | 'companion';
 export type CruiseKind = 'journey' | 'schedule' | 'practical' | 'announcement';
 export type CruiseContent = {
-  id: string; edition_id: string; kind: CruiseKind; title: string; body: string; title_en: string; body_en: string;
+  id: string; edition_id: string; kind: CruiseKind; segment: CruiseSegment; title: string; body: string; title_en: string; body_en: string;
   starts_at: string | null; ends_at: string | null; location: string;
   pinned: boolean; published: boolean; updated_at: string;
 };
 export type CruiseMembership = {
   id: string; edition_id: string; email: string; display_name: string;
-  user_id: string | null; status: 'confirmed' | 'cancelled';
+  user_id: string | null; segment: CruiseSegment | null; participant_role: CruiseRole; status: 'confirmed' | 'cancelled';
 };
-export type CruiseSnapshot = { editions: CruiseEdition[]; content: CruiseContent[]; savedAt: string };
-const cacheKey = (userId: string) => `jd_cruise_offline_v1:${userId}`;
+export type CruiseSnapshot = { editions: CruiseEdition[]; content: CruiseContent[]; segments?: Record<string, CruiseSegment>; savedAt: string };
+const cacheKey = (userId: string) => `jd_cruise_offline_v2:${userId}`;
 const preferenceKey = (userId: string, editionId: string) => `jd_cruise_choices_v1:${userId}:${editionId}`;
 
 export async function getCruise(): Promise<CruiseSnapshot> {
-  const [editions, content] = await Promise.all([
+  const [editions, content, segments] = await Promise.all([
     supabase.from('cruise_editions').select('*').order('starts_on', { ascending: false }),
     supabase.from('cruise_content').select('*').order('pinned', { ascending: false }).order('starts_at', { ascending: true, nullsFirst: false }).order('updated_at', { ascending: false }),
+    supabase.rpc('cruise_my_segments'),
   ]);
   if (editions.error) throw editions.error;
   if (content.error) throw content.error;
-  return { editions: editions.data ?? [], content: content.data ?? [], savedAt: new Date().toISOString() };
+  if (segments.error) throw segments.error;
+  const access: Record<string, CruiseSegment> = {};
+  for (const entry of (segments.data ?? []) as {edition_id: string; segment: CruiseSegment}[]) {
+    const previous = access[entry.edition_id];
+    access[entry.edition_id] = previous && previous !== entry.segment ? 'both' : entry.segment;
+  }
+  return { segments: access, editions: editions.data ?? [], content: content.data ?? [], savedAt: new Date().toISOString() };
 }
 export async function isCruiseManager(): Promise<boolean> {
   const { data, error } = await supabase.rpc('cruise_is_manager');
