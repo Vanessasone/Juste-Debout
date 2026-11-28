@@ -24,6 +24,7 @@ export default function CruiseAdmin() {
   const [editionId, setEditionId] = useState('');
   const [editionDraft, setEditionDraft] = useState<CruiseEdition | null>(null);
   const [contents, setContents] = useState<CruiseContent[]>([]);
+  const [reviews, setReviews] = useState<Record<string, string>>({});
   const [members, setMembers] = useState<CruiseMembership[]>([]);
   const [panel, setPanel] = useState<'content' | 'members' | 'edition'>('content');
   const [editing, setEditing] = useState<string | null>(null);
@@ -38,8 +39,10 @@ export default function CruiseAdmin() {
     try {
       const manager = await isCruiseManager(); setAllowed(manager);
       if (!manager) return;
-      const [snapshot, membershipRows] = await Promise.all([getCruise(), supabase.from('cruise_memberships').select('*').order('created_at', { ascending: false })]);
+      const [snapshot, membershipRows, reviewRows] = await Promise.all([getCruise(), supabase.from('cruise_memberships').select('*').order('created_at', { ascending: false }), supabase.rpc('cruise_traveler_review_status')]);
       if (membershipRows.error) throw membershipRows.error;
+      if (reviewRows.error) throw reviewRows.error;
+      setReviews(Object.fromEntries((reviewRows.data ?? []).map((row: { membership_id: string; review_status: string }) => [row.membership_id, row.review_status])));
       setEditions(snapshot.editions); setContents(snapshot.content); setMembers(membershipRows.data ?? []);
       setEditionId(previous => snapshot.editions.some(e => e.id === previous) ? previous : snapshot.editions[0]?.id ?? '');
     } catch { setMessage('Chargement impossible. Vérifiez votre connexion et réessayez.'); }
@@ -123,7 +126,7 @@ export default function CruiseAdmin() {
           <T style={{ fontSize: 14, marginTop: 12 }} color={c.textDim}>Cette action active l’accès dans l’application. Elle n’envoie aucun message aux voyageurs.</T>
         </Card>
         <T variant="h2">{members.filter(m => m.edition_id === editionId && m.status === 'confirmed').length} accès confirmés</T>
-        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T>{member.segment ? SEGMENTS[member.segment] : 'Parcours à attribuer'} · {ROLES[member.participant_role]}</T><T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
+        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T>{member.segment ? SEGMENTS[member.segment] : 'Parcours à attribuer'} · {ROLES[member.participant_role]}</T><T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><T color={c.textDim}>{reviews[member.id] === 'confirmed' ? 'Fiche validée' : reviews[member.id] === 'correction' ? 'Correction demandée' : reviews[member.id] === 'pending' ? 'En attente de validation' : 'Fiche non importée'}</T><Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
       </>}
       {panel === 'edition' && editionDraft && <Card><T variant="h1">Informations du voyage</T>
         <Field label="Titre" value={editionDraft.title} onChangeText={title => setEditionDraft({ ...editionDraft, title })} />

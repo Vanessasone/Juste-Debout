@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
 import { Font, Palette } from '@/constants/brand';
@@ -116,7 +117,13 @@ export default function Cruise() {
   const access = manager ? 'both' : snapshot?.segments?.[editionId];
   const selectedSegment = access === 'both' ? segment : access;
   const segments = language === 'fr' ? { land: 'Terre · Rio', sea: 'Mer · Santos', both: 'Terre + Mer' } : { land: 'Land · Rio', sea: 'Sea · Santos', both: 'Land + Sea' };
-  const sectionItems = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.kind === kind && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment));
+  const visibleItems = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment));
+  const sectionItems = visibleItems.filter(item => item.kind === kind);
+  const fr = language === 'fr';
+  const text = (f: string, e: string) => fr ? f : e;
+  const maps = (location: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.replace(' · ', ', '))}` as const;
+  const alerts = visibleItems.filter(item => item.kind === 'announcement' && item.pinned);
+  const transfers = visibleItems.filter(item => item.kind === 'practical' && /navette|transfert|shuttle|transfer|pick-up/i.test(item.title));
   const dayFormatter = edition && kind === 'schedule' ? new Intl.DateTimeFormat('en-CA', {
     timeZone: edition.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
   }) : null;
@@ -125,6 +132,10 @@ export default function Cruise() {
     const parts = dayFormatter.formatToParts(new Date(startsAt));
     return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
   };
+  const now = Date.now();
+  const today = itemDay(new Date(now).toISOString());
+  const next = kind === 'schedule' ? sectionItems.filter(item => !!item.starts_at && Date.parse(item.starts_at) >= now)
+    .sort((a, b) => Date.parse(a.starts_at!) - Date.parse(b.starts_at!))[0] : undefined;
   const scheduleDays = new Set(sectionItems.map(item => itemDay(item.starts_at)).filter(Boolean));
   const days = new Set(scheduleDays);
   if (edition && dayFormatter) {
@@ -134,7 +145,7 @@ export default function Cruise() {
     }
   }
   const dates = [...days].sort();
-  const activeDay = dates.includes(selectedDay) ? selectedDay : dates.find(day => scheduleDays.has(day)) ?? dates[0];
+  const activeDay = dates.includes(selectedDay) ? selectedDay : (dates.includes(today) ? today : dates.find(day => day >= today && scheduleDays.has(day)) ?? dates.find(day => scheduleDays.has(day)) ?? dates[0]);
   const dateLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(new Date(day));
   const items = kind !== 'schedule' ? sectionItems : sectionItems.filter(item =>
@@ -169,6 +180,35 @@ export default function Cruise() {
       {offline && <Card style={{ borderColor: c.accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
       {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? '#FF5B92' : '#AAFF00') : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? c.accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? c.accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? c.accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
+      {alerts.map(item => <Card key={item.id} style={{ borderColor: c.accent, marginBottom: 16 }}>
+        <T color={c.accent}>{text('CHANGEMENT IMPORTANT', 'IMPORTANT UPDATE')}</T>
+        <T variant="h2">{fr ? item.title : item.title_en || item.title}</T>
+        <T style={s.body}>{fr ? item.body : item.body_en || item.body}</T>
+      </Card>)}
+      {kind === 'journey' && !offline && userId && <CruiseTravelerProfile key={`${userId}:${edition.id}`} edition={edition.id} fr={fr} sea={snapshot?.segments?.[edition.id] !== 'land'} />}
+      {kind === 'schedule' && <Card style={{ marginBottom: 16 }}>
+        <T variant="h2">{text('Aujourd’hui', 'Today')}</T>
+        <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>
+        {next ? <>
+          <T color={c.accent}>{itemDay(next.starts_at) === today ? text('Prochain rendez-vous aujourd’hui', 'Coming up today') : text('Prochain rendez-vous', 'Next up')}</T>
+          <T variant="h2">{fr ? next.title : next.title_en || next.title}</T>
+          <T style={s.meta}>{cruiseDate(next.starts_at!, edition.timezone, language)}</T>
+          {!!next.location.trim() && <><T>{next.location}</T><Link href={maps(next.location)} style={{ color: c.accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
+        </> : <T>{text('Aucun prochain rendez-vous publié.', 'No upcoming activities have been published.')}</T>}
+      </Card>}
+      {kind === 'schedule' && transfers.length > 0 && <Card style={{ marginBottom: 16 }}>
+        <T variant="h2">{text('Pick-up et transferts', 'Pick-ups and transfers')}</T>
+        {transfers.map(item => <View key={item.id} style={{ marginTop: 12 }}>
+          <T style={{ fontWeight: '700' }}>{fr ? item.title : item.title_en || item.title}</T>
+          <T style={s.meta}>{item.starts_at ? cruiseDate(item.starts_at, edition.timezone, language) : text('Horaire à venir', 'Time to be announced')}</T>
+          <T>{fr ? item.body : item.body_en || item.body}</T>
+          {!!item.location.trim() && <Link href={maps(item.location)} style={{ color: c.accent, paddingVertical: 10 }}>{text('Point de rendez-vous', 'Meeting point')}</Link>}
+        </View>)}
+      </Card>}
+      {kind === 'practical' && <Card style={{ marginBottom: 16 }}>
+        <T variant="h2">{text('Besoin d’aide ?', 'Need help?')}</T>
+        <T style={s.body}>{text('Retrouve l’adresse de l’hôtel et les points de rendez-vous dans les fiches ci-dessous. Enregistre les infos hors connexion avant de partir.', 'Find the hotel address and meeting points below. Save the information for offline use before leaving.')}</T>
+      </Card>}
       {kind === 'journey' && <Card style={{ marginBottom: 16 }}><T style={s.body}>{(language === 'en' ? edition.introduction_en || edition.introduction : edition.introduction) || copy.pending}</T></Card>}
       {kind === 'schedule' && <>
         <View style={s.row}>{[false, true].map(value => (
