@@ -9,6 +9,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
 import { supabase } from '@/lib/supabase';
+import { clearOfflineCruise } from '@/lib/cruise';
 
 /**
  * Consomme une session transmise dans le fragment d'URL (#…access_token…refresh_token…).
@@ -126,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       initializing,
       signOut: async () => {
+        if (session?.user.id) await clearOfflineCruise(session.user.id).catch(() => {});
         await supabase.auth.signOut();
       },
     }),

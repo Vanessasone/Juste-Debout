@@ -1,0 +1,160 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Card, PageHeader, Screen, T } from '@/components/ui';
+import { Wordmark } from '@/components/Logo';
+import { Font, Palette } from '@/constants/brand';
+import { useAuth } from '@/lib/auth';
+import { useI18n } from '@/lib/i18n';
+import { useColors } from '@/lib/theme';
+import { clearOfflineCruise, CruiseKind, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
+import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
+
+const COPY = {
+  fr: {
+    eyebrow: 'L’EXPÉRIENCE COMMENCE ICI', title: 'ON EMBARQUE\nENSEMBLE.', intro: 'Votre voyage. Votre programme. Votre communauté Juste Debout.',
+    lockedTitle: 'Votre espace réservé aux cruisers', locked: 'Connectez-vous avec l’adresse e-mail enregistrée pour votre voyage. L’accès est activé après vérification de votre réservation par l’équipe.',
+    login: 'Me connecter', noAccess: 'Votre réservation n’est pas encore reliée à ce compte.', noAccessBody: 'Si vous avez réservé pour plusieurs personnes, chaque voyageur doit avoir son propre accès. Communiquez à l’équipe l’adresse e-mail de votre compte, sans renvoyer vos documents de voyage.',
+    journey: 'Mon voyage', schedule: 'Programme', practical: 'Infos pratiques', announcement: 'Annonces',
+    download: 'Garder les infos hors connexion', downloaded: 'Informations enregistrées sur cet appareil.', offline: 'Version hors connexion', offlineHint: 'Les horaires peuvent avoir changé. Reconnectez-vous pour les actualiser.',
+    saved: 'Dernière synchronisation', refresh: 'Actualiser', manage: 'Gérer l’espace Cruise', all: 'Tout le programme', favorites: 'Mes favoris',
+    empty: 'Les informations officielles arrivent ici dès leur publication par l’équipe.', emptyFavorites: 'Ajoutez une activité à vos favoris avec le cœur pour composer votre programme.',
+    checklist: 'Avant de partir', checkHint: 'Votre checklist personnelle, enregistrée sur cet appareil.',
+    checks: ['Vérifier mes documents de voyage', 'Transmettre les informations demandées par l’équipe', 'Consulter mes consignes d’embarquement', 'Enregistrer les informations hors connexion'],
+    timezone: 'Horaires affichés dans le fuseau', draft: 'Aperçu équipe · les brouillons ne sont pas visibles ici.',
+    error: 'Impossible de charger votre espace. Réessayez lorsque la connexion est rétablie.', saveError: 'L’enregistrement a échoué. Réessayez avec une connexion.', pending: 'Les détails du voyage seront publiés ici par l’équipe.', back: 'Retour à l’application',
+  },
+  en: {
+    eyebrow: 'YOUR EXPERIENCE STARTS HERE', title: 'ALL ABOARD.\nTOGETHER.', intro: 'Your trip. Your programme. Your Juste Debout community.',
+    lockedTitle: 'Your exclusive Cruiser space', locked: 'Sign in with the email address registered for your trip. Access is enabled once the team has verified your booking.',
+    login: 'Sign in', noAccess: 'Your booking is not linked to this account yet.', noAccessBody: 'If one person booked for a group, each traveller needs their own access. Give the team your account email address; there is no need to resend your travel documents.',
+    journey: 'My trip', schedule: 'Programme', practical: 'Practical info', announcement: 'Announcements',
+    download: 'Save information for offline use', downloaded: 'Information saved on this device.', offline: 'Offline version', offlineHint: 'Schedules may have changed. Reconnect to get the latest updates.',
+    saved: 'Last synced', refresh: 'Refresh', manage: 'Manage Cruise space', all: 'Full programme', favorites: 'My favourites',
+    empty: 'Official information will appear here as soon as the team publishes it.', emptyFavorites: 'Tap the heart on an activity to build your own programme.',
+    checklist: 'Before you leave', checkHint: 'Your personal checklist, saved on this device.',
+    checks: ['Check my travel documents', 'Send the information requested by the team', 'Read my boarding instructions', 'Save information for offline use'],
+    timezone: 'Times shown in', draft: 'Team preview · drafts are not displayed here.',
+    error: 'We could not load your space. Please try again when your connection is restored.', saveError: 'Saving failed. Please try again with a connection.', pending: 'The team will publish your trip details here.', back: 'Back to the app',
+  },
+};
+const KINDS: CruiseKind[] = ['journey', 'schedule', 'practical', 'announcement'];
+const ICONS = { journey: 'compass-outline', schedule: 'calendar-outline', practical: 'information-circle-outline', announcement: 'megaphone-outline' } as const;
+
+export default function Cruise() {
+  const c = useColors();
+  const router = useRouter();
+  const { session, initializing } = useAuth();
+  const { locale } = useI18n();
+  const [language, setLanguage] = useState<'fr' | 'en'>(locale === 'fr' ? 'fr' : 'en');
+  const copy = COPY[language];
+  const [snapshot, setSnapshot] = useState<CruiseSnapshot | null>(null);
+  const [editionId, setEditionId] = useState('');
+  const [kind, setKind] = useState<CruiseKind>('journey');
+  const [manager, setManager] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [choices, setChoices] = useState<{ favorites: string[]; checklist: string[] }>({ favorites: [], checklist: [] });
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [choicesReady, setChoicesReady] = useState(false);
+  const requestId = useRef(0);
+  const userId = session?.user.id;
+  const edition = snapshot?.editions.find(e => e.id === editionId);
+
+  const load = useCallback(async () => {
+    const request = ++requestId.current;
+    setLoading(true); setError(false); setNotice('');
+    if (!userId) { setSnapshot(null); setManager(false); setLoading(false); return; }
+    try {
+      const [data, canManage] = await Promise.all([getCruise(), isCruiseManager()]);
+      if (request !== requestId.current) return;
+      setSnapshot(data); setManager(canManage); setOffline(false);
+      setEditionId(previous => data.editions.some(e => e.id === previous) ? previous : data.editions[0]?.id ?? '');
+      if (!data.editions.length) await clearOfflineCruise(userId);
+    } catch (err) {
+      if (request !== requestId.current) return;
+      const saved = isCruiseNetworkError(err) ? await getOfflineCruise(userId) : null;
+      if (request !== requestId.current) return;
+      setManager(false);
+      if (saved) { setSnapshot(saved); setEditionId(saved.editions[0]?.id ?? ''); setOffline(true); }
+      else { setSnapshot(null); setError(true); }
+    } finally { if (request === requestId.current) setLoading(false); }
+  }, [userId]);
+  useFocusEffect(useCallback(() => { void load(); return () => { requestId.current++; }; }, [load]));
+  useEffect(() => {
+    let active = true;
+    setChoicesReady(false); setChoices({ favorites: [], checklist: [] });
+    if (userId && editionId) getCruiseChoices(userId, editionId).then(data => { if (active) { setChoices(data); setChoicesReady(true); } }).catch(() => { if (active) setChoicesReady(true); });
+    return () => { active = false; };
+  }, [userId, editionId]);
+
+  async function toggleChoice(field: 'favorites' | 'checklist', id: string) {
+    if (!userId || !editionId || !choicesReady) return;
+    const next = { ...choices, [field]: choices[field].includes(id) ? choices[field].filter(x => x !== id) : [...choices[field], id] };
+    setChoices(next);
+    try { await saveCruiseChoices(userId, editionId, next); } catch { setNotice(copy.saveError); }
+  }
+  async function download() {
+    if (!userId || !snapshot) return;
+    setSaving(true); setNotice('');
+    try {
+      if (Platform.OS === 'web') await prepareCruiseOfflineShell();
+      await saveCruiseOffline(userId, snapshot);
+      setNotice(copy.downloaded);
+    } catch { setNotice(copy.saveError); }
+    finally { setSaving(false); }
+  }
+  const items = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.kind === kind && item.published && (!favoritesOnly || kind !== 'schedule' || choices.favorites.includes(item.id)));
+  return <Screen><View style={s.container}>
+    <PageHeader title="JUSTE DEBOUT CRUISE" />
+    <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? Palette.primary : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
+    <View style={s.hero}>
+      <Wordmark height={24} color="#fff" />
+      <View style={s.heroMeta}><T style={s.eyebrow} color={Palette.primary}>{copy.eyebrow}</T><Ionicons name="boat-outline" size={40} color={Palette.primary} /></View>
+      <T style={s.headline} color="#fff">{copy.title}</T>
+      <T style={s.intro} color="#ddd">{copy.intro}</T>
+    </View>
+    {(initializing || loading) ? <ActivityIndicator style={{ margin: 32 }} color={c.accent} /> : error ? <Card><T>{copy.error}</T><Action label={copy.refresh} onPress={() => void load()} /></Card> : !edition ? <Card>
+      <Ionicons name="lock-closed-outline" size={30} color={c.accent} />
+      <T variant="h1" style={{ marginTop: 16 }}>{session ? copy.noAccess : copy.lockedTitle}</T>
+      <T style={s.body} color={c.textDim}>{session ? copy.noAccessBody : copy.locked}</T>
+      {!session && <Action label={copy.login} onPress={() => router.push('/login?mode=signin&returnTo=cruise')} />}
+    </Card> : <>
+      {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? Palette.primary : c.surface }]} onPress={() => setEditionId(e.id)}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
+      <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
+      {offline && <Card style={{ borderColor: c.accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
+      <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? c.accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? c.accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? c.accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
+      {kind === 'journey' && <Card style={{ marginBottom: 16 }}><T style={s.body}>{(language === 'en' ? edition.introduction_en || edition.introduction : edition.introduction) || copy.pending}</T></Card>}
+      {kind === 'schedule' && <><View style={s.row}>{[false, true].map(value => <Pressable key={String(value)} style={[s.pill, { backgroundColor: favoritesOnly === value ? Palette.primary : c.surface, borderColor: c.border }]} onPress={() => setFavoritesOnly(value)}><T color={favoritesOnly === value ? '#000' : c.text}>{value ? copy.favorites : copy.all}</T></Pressable>)}</View><T style={s.meta} color={c.textDim}>{copy.timezone} {edition.timezone}</T></>}
+      {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={c.accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={c.accent} size={25} /></Pressable>}</View>
+        {item.starts_at && <T style={s.meta} color={c.accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
+        {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
+        {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
+      </Card>)}
+      {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={c.accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
+      <View style={{ marginTop: 24 }}>{!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}<T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
+    </>}
+    {!!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={c.accent}>{notice}</T>}
+    {manager && <Action label={copy.manage} onPress={() => router.push('/cruise-admin')} />}
+    <Pressable onPress={() => router.replace('/(tabs)')} style={{ marginVertical: 28, padding: 12 }}><T style={{ textAlign: 'center' }} color={c.textDim}>{copy.back}</T></Pressable>
+  </View></Screen>;
+}
+function Action({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action, { opacity: disabled ? 0.5 : 1 }]}><T color="#000" style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{label}</T></Pressable>;
+}
+const s = StyleSheet.create({
+  container: { maxWidth: 880, width: '100%', alignSelf: 'center' }, languages: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 12 },
+  hero: { backgroundColor: '#111', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#333' },
+  heroMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 28 },
+  eyebrow: { fontSize: 14, letterSpacing: 1, flex: 1 }, headline: { fontFamily: Font.screamer, fontSize: 64, lineHeight: 64, marginTop: 8 }, intro: { fontSize: 17, lineHeight: 25, marginTop: 16 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }, pill: { borderRadius: 24, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
+  navigation: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 }, nav: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 16, minWidth: '45%', flexGrow: 1 },
+  body: { fontSize: 16, lineHeight: 25, marginTop: 12 }, meta: { fontSize: 14, lineHeight: 22, marginVertical: 6 },
+  action: { minHeight: 48, justifyContent: 'center', padding: 16, borderRadius: 12, backgroundColor: Palette.primary, marginTop: 12 },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+});

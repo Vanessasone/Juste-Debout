@@ -349,6 +349,7 @@ export default function Profile() {
               <GhostButton label={t('profile.commentatorConsole')} icon="mic" onPress={() => router.push('/commentator')} />
             )}
             <GhostButton label={t('profile.worldRanking')} icon="podium" onPress={() => router.push('/ranking')} />
+            <GhostButton label="Juste Debout Cruise" icon="boat" onPress={() => router.push('/cruise')} />
             <GhostButton label="Juste Debout School" icon="library" onPress={() => router.push('/school')} />
             <GhostButton label={t('profile.wallet')} icon="wallet" onPress={() => router.push('/wallet')} />
             <GhostButton label={t('coins.title')} icon="server" onPress={() => router.push('/coins')} />

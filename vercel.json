@@ -3,7 +3,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!_vercel/|_expo/|assets/|media/|email/|favicon\\.ico|manifest\\.webmanifest|app-icon\\.png).*)",
+      "source": "/((?!_vercel/|_expo/|assets/|media/|email/|cruise-sw\\.js|favicon\\.ico|manifest\\.webmanifest|app-icon\\.png).*)",
       "destination": "/index.html"
     }
   ]

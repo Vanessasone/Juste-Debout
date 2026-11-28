@@ -1,3 +1,4 @@
+import { CruiseEntry } from '@/components/CruiseEntry';
 import { BrasilTickets } from '@/components/BrasilTickets';
 import { EventPoster } from '@/components/EventPoster';
 import { Ionicons } from '@expo/vector-icons';
@@ -152,6 +153,7 @@ export default function Home() {
       <InstallPrompt />
       <BrasilTickets source="home" />
       <EventPoster />
+      <CruiseEntry />
 
       {/* Bannière DIRECT — visible seulement pendant une diffusion */}
       {live ? (

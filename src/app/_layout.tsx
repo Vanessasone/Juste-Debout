@@ -23,7 +23,7 @@ function RootNavigator() {
   const { session, initializing } = useAuth();
   const { scheme, colors } = useThemeMode();
   const segments = useSegments();
-  const { recover } = useGlobalSearchParams<{ recover?: string }>();
+  const { recover, returnTo } = useGlobalSearchParams<{ recover?: string; returnTo?: string }>();
   const router = useRouter();
 
   useEffect(() => {
@@ -32,7 +32,7 @@ function RootNavigator() {
     (async () => {
       // auth-callback doit rester accessible sans session : c'est précisément
       // cette route qui crée la session après le retour Google.
-      const publicRoutes = ['login', 'forgot-password', 'reset-password', 'legal', 'auth-callback', 'claim-ticket', 'shop-success', 'ticket-success', 'ticket-cancel', 'brasil', 'billetterie', 'ticket-details', 'seating-plan'];
+      const publicRoutes = ['login', 'forgot-password', 'reset-password', 'legal', 'auth-callback', 'claim-ticket', 'shop-success', 'ticket-success', 'ticket-cancel', 'brasil', 'billetterie', 'ticket-details', 'seating-plan', 'cruise'];
       const inPublic = publicRoutes.includes(segments[0]);
       if (!session && !inPublic) {
         router.replace(segments[0] === '(tabs)' ? '/billetterie' : '/login');
@@ -41,12 +41,16 @@ function RootNavigator() {
       if (session) {
         if (['auth-callback', 'forgot-password', 'reset-password'].includes(segments[0])) return;
         if (segments[0] === 'recover-tickets') return;
+        if (segments[0] === 'login' && returnTo === 'cruise') {
+          if (!cancelled) router.replace('/cruise');
+          return;
+        }
         if (segments[0] === 'login') {
           if (recover === '1') await AsyncStorage.setItem(WELCOME_FLAG,'1').catch(()=>{});
           if (!cancelled) router.replace('/recover-tickets');
           return;
         }
-        if (['brasil','billetterie','ticket-details','tickets', 'seating-plan', 'ticket-success', 'ticket-cancel', 'shop-success'].includes(segments[0])) return;
+        if (['cruise','brasil','billetterie','ticket-details','tickets', 'seating-plan', 'ticket-success', 'ticket-cancel', 'shop-success'].includes(segments[0])) return;
         const pendingClaim = await AsyncStorage.getItem('jd_pending_claim_token').catch(() => null);
         if (cancelled) return;
         if (pendingClaim && segments[0] !== 'claim-ticket') {
@@ -66,7 +70,7 @@ function RootNavigator() {
     return () => {
       cancelled = true;
     };
-  }, [session, initializing, segments, router, recover]);
+  }, [session, initializing, segments, router, recover, returnTo]);
 
   // PWA/web : si une nouvelle version a été déployée pendant que l'app était ouverte,
   // recharge au retour dans l'app pour éviter de conserver un ancien bundle.
@@ -120,6 +124,8 @@ function RootNavigator() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="wallet" />
         <Stack.Screen name="black-card" />
+        <Stack.Screen name="cruise" />
+        <Stack.Screen name="cruise-admin" />
         <Stack.Screen name="scanner" />
         <Stack.Screen name="scanner-simulation" />
         <Stack.Screen name="entry-dashboard" />
