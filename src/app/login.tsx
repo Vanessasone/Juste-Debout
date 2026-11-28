@@ -31,8 +31,10 @@ import { readTicketDraft, TicketDraft } from '@/lib/ticketPurchase';
 type Mode = 'signin' | 'signup';
 
 export default function Login() {
-  const { recover, lang, mode: requestedMode } = useLocalSearchParams<{ recover?: string; lang?: string; mode?: string }>();
-  const { setLocale } = useI18n();
+  const { recover, lang, mode: requestedMode, returnTo } = useLocalSearchParams<{ recover?: string; lang?: string; mode?: string; returnTo?: string }>();
+  const { locale, setLocale } = useI18n();
+  const cruiseLogin = returnTo === 'cruise';
+  const fr = locale === 'fr';
   useEffect(() => { if (lang && LANGUAGES.some(l => l.code === lang)) void setLocale(lang); }, [lang, setLocale]);
   const purchase = recover === '1';
   const [draft, setDraft] = useState<TicketDraft | null>(null);
@@ -53,6 +55,27 @@ export default function Login() {
   const [info, setInfo] = useState<string | null>(null);
 
   const [resendAfter, setResendAfter] = useState(0);
+  const [cruiseLinkAfter, setCruiseLinkAfter] = useState(0);
+  const sendCruiseLink = async () => {
+    if (loading) return;
+    const address = email.trim().toLowerCase();
+    setError(null); setInfo(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setError(pr('invalidEmail')); return; }
+    if (Date.now() < cruiseLinkAfter) { setError(pr('cooldown')); return; }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: address,
+        options: { shouldCreateUser: false, emailRedirectTo: 'https://justedeboutapp.com/auth-callback' },
+      });
+      if (error && error.code !== 'otp_disabled' && error.code !== 'user_not_found') throw error;
+      // Même réponse pour un compte existant et une adresse inconnue.
+      setCruiseLinkAfter(Date.now() + 60_000);
+      setInfo(fr ? 'Si cette adresse correspond à un compte, tu vas recevoir un lien. Ouvre le dernier e-mail reçu pour accéder à Cruise.' : 'If this email matches an account, a sign-in link will arrive. Open the latest email to access Cruise.');
+    } catch { setError(pr('error')); }
+    finally { setLoading(false); }
+  };
+
   const resendConfirmation = async () => {
     if (loading) return;
     setError(null); setInfo(null);
@@ -141,7 +164,7 @@ export default function Login() {
             {purchase ? ct('guestLogin') : mode === 'signup' ? t('auth.signupSub') : t('auth.signinSub')}
           </T>
 
-          <Pressable accessibilityRole="button" onPress={() => router.replace('/billetterie')} style={{ marginTop: Space.md }}><T variant="small" color={c.accent}>{purchase ? ct('edit') : ct('guestBuy')}</T></Pressable>
+          {cruiseLogin ? <T variant="small" color={c.accent} style={{ marginTop: Space.md }}>Juste Debout Cruise · Brasil 2026</T> : <Pressable accessibilityRole="button" onPress={() => router.replace('/billetterie')} style={{ marginTop: Space.md }}><T variant="small" color={c.accent}>{purchase ? ct('edit') : ct('guestBuy')}</T></Pressable>}
 
           {/* Sélecteur */}
           <View style={styles.toggle}>
@@ -192,6 +215,11 @@ export default function Login() {
             />
           </View>
 
+          {cruiseLogin && mode === 'signin' && Platform.OS === 'web' && (
+            <Pressable accessibilityRole="button" disabled={loading} onPress={() => void sendCruiseLink()} style={{ marginTop: 16, minHeight: 48, padding: 14, borderWidth: 1, borderColor: c.accent, borderRadius: 14, alignItems: 'center' }}>
+              <T color={c.accent}>{fr ? 'Recevoir un lien de connexion par e-mail' : 'Email me a sign-in link'}</T>
+            </Pressable>
+          )}
           <Pressable accessibilityRole="button" onPress={() => router.push('/forgot-password')} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{pr('forgot')}</T></Pressable>
 
           <Pressable accessibilityRole="button" disabled={loading} onPress={() => void resendConfirmation()} style={{ paddingVertical: 16, alignItems: 'center' }}><T variant="small" color={c.accent}>{ct('resendConfirmation')}</T></Pressable>
