@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
@@ -12,6 +12,23 @@ import { supabase } from '@/lib/supabase';
 import { useColors } from '@/lib/theme';
 import { clearOfflineCruise, CruiseKind, CruiseSegment, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
 import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
+
+// Official Juste Debout artist portraits. Match the artist, never the date or discipline alone.
+const artistPortraits: Record<string, string> = {
+  candyman: 'candyman',
+  orb: 'orb',
+  ness: 'ness',
+  'jean-michel cruel': 'jean-michel',
+};
+function ScheduleVisual({ title, color }: { title: string; color: string }) {
+  const artist = title.includes('·') ? artistPortraits[title.split('·').at(-1)!.trim().toLowerCase()] : undefined;
+  const rioEvent = /^(junior dance tour brazil|jd classic rio)$/i.test(title.trim());
+  if (!artist && !rioEvent) return <View style={[s.eventImage, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#28101F' }]}>
+    <Ionicons name="calendar-outline" color={color} size={25} />
+  </View>;
+  return <Image accessible={false} style={s.eventImage} resizeMode={artist ? 'contain' : 'cover'}
+    source={artist ? { uri: `https://www.juste-debout.com/assets/${artist}.jpg` } : require('../../assets/images/juste-debout-rio-2026.jpg')} />;
+}
 
 const COPY = {
   fr: {
@@ -194,7 +211,10 @@ export default function Cruise() {
         <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>
         {next ? <>
           <T color={c.accent}>{itemDay(next.starts_at) === today ? text('Prochain rendez-vous aujourd’hui', 'Coming up today') : text('Prochain rendez-vous', 'Next up')}</T>
-          <T variant="h2">{fr ? next.title : next.title_en || next.title}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
+            <ScheduleVisual title={next.title} color={Palette.primary} />
+            <View style={{ flex: 1 }}><T variant="h2">{fr ? next.title : next.title_en || next.title}</T></View>
+          </View>
           <T style={s.meta}>{cruiseDate(next.starts_at!, edition.timezone, language)}</T>
           {!!next.location.trim() && <><T>{next.location}</T><Link href={maps(next.location)} style={{ color: c.accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
         </> : <T>{text('Aucun prochain rendez-vous publié.', 'No upcoming activities have been published.')}</T>}
@@ -240,7 +260,7 @@ export default function Cruise() {
         <T style={s.meta} color={c.textDim}>{copy.timezone} {edition.timezone}</T>
       </>}
       {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14 }}>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={c.accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={c.accent} size={25} /></Pressable>}</View>
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={Palette.primary} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={c.accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={c.accent} size={25} /></Pressable>}</View>
         {item.starts_at && <T style={s.meta} color={c.accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
         {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
         {item.kind === 'practical' && !!item.location.trim() && (
@@ -262,6 +282,7 @@ function Action({ label, onPress, disabled = false }: { label: string; onPress: 
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action, { opacity: disabled ? 0.5 : 1 }]}><T color="#000" style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{label}</T></Pressable>;
 }
 const s = StyleSheet.create({
+  eventImage: { width: 72, height: 78, borderRadius: 10, backgroundColor: '#28101F' },
   container: { maxWidth: 880, width: '100%', alignSelf: 'center' }, languages: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 12 },
   hero: { backgroundColor: '#28101F', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#FF1F6E' },
   heroMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 28 },
