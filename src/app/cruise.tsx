@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
@@ -148,6 +148,11 @@ export default function Cruise() {
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={c.accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={c.accent} size={25} /></Pressable>}</View>
         {item.starts_at && <T style={s.meta} color={c.accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
         {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
+        {item.kind === 'practical' && !!item.location.trim() && (
+          <Link href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location.replace(' · ', ', '))}`} style={[s.meta, { color: c.accent, textDecorationLine: 'underline', alignSelf: 'flex-start', paddingVertical: 8 }]}>
+            {language === 'fr' ? 'Voir le plan dans Google Maps' : 'Open map in Google Maps'}
+          </Link>
+        )}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
       </Card>)}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={c.accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
