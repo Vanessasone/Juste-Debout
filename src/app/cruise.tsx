@@ -8,6 +8,7 @@ import { Wordmark } from '@/components/Logo';
 import { Font, Palette } from '@/constants/brand';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { supabase } from '@/lib/supabase';
 import { useColors } from '@/lib/theme';
 import { clearOfflineCruise, CruiseKind, CruiseSegment, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
 import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
@@ -76,6 +77,8 @@ export default function Cruise() {
     setLoading(true); setError(false); setNotice('');
     if (!userId) { setSnapshot(null); setManager(false); setLoading(false); return; }
     try {
+      const claim = await supabase.rpc('cruise_claim_my_companion_access');
+      if (claim.error) throw claim.error;
       const [data, canManage] = await Promise.all([getCruise(), isCruiseManager()]);
       if (request !== requestId.current) return;
       setSnapshot(data); setManager(canManage); setOffline(false);
@@ -185,7 +188,7 @@ export default function Cruise() {
         <T variant="h2">{fr ? item.title : item.title_en || item.title}</T>
         <T style={s.body}>{fr ? item.body : item.body_en || item.body}</T>
       </Card>)}
-      {kind === 'journey' && !offline && userId && <CruiseTravelerProfile key={`${userId}:${edition.id}`} edition={edition.id} fr={fr} sea={snapshot?.segments?.[edition.id] !== 'land'} />}
+      {kind === 'journey' && !offline && userId && <CruiseTravelerProfile key={`${userId}:${edition.id}`} edition={edition.id} fr={fr} />}
       {kind === 'schedule' && <Card style={{ marginBottom: 16 }}>
         <T variant="h2">{text('Aujourd’hui', 'Today')}</T>
         <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>

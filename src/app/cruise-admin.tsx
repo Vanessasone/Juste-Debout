@@ -24,6 +24,8 @@ export default function CruiseAdmin() {
   const [editionId, setEditionId] = useState('');
   const [editionDraft, setEditionDraft] = useState<CruiseEdition | null>(null);
   const [contents, setContents] = useState<CruiseContent[]>([]);
+  const [companionHost, setCompanionHost] = useState<string | null>(null);
+  const [companionEmail, setCompanionEmail] = useState('');
   const [reviews, setReviews] = useState<Record<string, string>>({});
   const [members, setMembers] = useState<CruiseMembership[]>([]);
   const [panel, setPanel] = useState<'content' | 'members' | 'edition'>('content');
@@ -126,7 +128,16 @@ export default function CruiseAdmin() {
           <T style={{ fontSize: 14, marginTop: 12 }} color={c.textDim}>Cette action active l’accès dans l’application. Elle n’envoie aucun message aux voyageurs.</T>
         </Card>
         <T variant="h2">{members.filter(m => m.edition_id === editionId && m.status === 'confirmed').length} accès confirmés</T>
-        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T>{member.segment ? SEGMENTS[member.segment] : 'Parcours à attribuer'} · {ROLES[member.participant_role]}</T><T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><T color={c.textDim}>{reviews[member.id] === 'confirmed' ? 'Fiche validée' : reviews[member.id] === 'correction' ? 'Correction demandée' : reviews[member.id] === 'pending' ? 'En attente de validation' : 'Fiche non importée'}</T><Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
+        {members.filter(m => m.edition_id === editionId).map(member => <Card key={member.id}><T>{member.display_name || member.email}</T>{!!member.display_name && <T color={c.textDim}>{member.email}</T>}<T>{member.segment ? SEGMENTS[member.segment] : 'Parcours à attribuer'} · {ROLES[member.participant_role]}</T><T color={member.status === 'confirmed' ? c.accent : c.textDim}>{member.status === 'confirmed' ? 'Accès actif' : 'Accès désactivé'}</T><T color={c.textDim}>{reviews[member.id] === 'confirmed' ? 'Fiche validée' : reviews[member.id] === 'correction' ? 'Correction demandée' : reviews[member.id] === 'pending' ? 'En attente de validation' : 'Fiche non importée'}</T>{member.status === 'confirmed' && <Button label="Rattacher un accompagnant vérifié" onPress={() => { setCompanionHost(member.id); setCompanionEmail(''); }} />}
+          {companionHost === member.id && <>
+            <T>Utilise l’adresse individuelle confirmée pour cet occupant de la réservation. Son invitation lui donnera le même parcours que le titulaire.</T>
+            <TextInput accessibilityLabel="E-mail de l’accompagnant" value={companionEmail} onChangeText={setCompanionEmail} autoCapitalize="none" keyboardType="email-address" style={{ color: c.text, borderWidth: 1, borderColor: c.border, padding: 12, marginVertical: 8 }} />
+            <Button disabled={busy || !companionEmail.trim()} label="Préparer l’invitation obligatoire" onPress={() => void run(async () => {
+              const {data, error} = await supabase.rpc('cruise_register_companion', {host_id: member.id, email_address: companionEmail});
+              if (error || !data) throw new Error('Adresse invalide, identique à celle du titulaire ou déjà rattachée.');
+              setCompanionHost(null); setCompanionEmail('');
+            }, 'Accompagnant ajouté ; le titulaire peut envoyer son invitation depuis Mon voyage.')} />
+          </>}<Button disabled={busy} label={member.status === 'confirmed' ? 'Désactiver l’accès' : 'Réactiver l’accès'} onPress={() => void run(async () => { const { error } = await supabase.from('cruise_memberships').update({ status: member.status === 'confirmed' ? 'cancelled' : 'confirmed' }).eq('id', member.id).select('id').single(); if (error) throw error; }, 'Accès mis à jour.')} /></Card>)}
       </>}
       {panel === 'edition' && editionDraft && <Card><T variant="h1">Informations du voyage</T>
         <Field label="Titre" value={editionDraft.title} onChangeText={title => setEditionDraft({ ...editionDraft, title })} />
