@@ -6,7 +6,7 @@ import { LanguagePicker } from '@/components/LanguagePicker';
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef, type FormEvent } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -52,7 +52,6 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const emailInput = useRef<TextInput>(null);
-  const passwordInput = useRef<TextInput>(null);
   const readEmail = () => readLoginField(emailInput.current, email).trim().toLowerCase();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,10 +104,10 @@ export default function Login() {
     finally { setLoading(false); }
   };
 
-  const submit = async () => {
+  const submit = async (webFields?: FormData) => {
     if (loading) return;
-    const address = readEmail();
-    const submittedPassword = readLoginField(passwordInput.current, password);
+    const address = webFields ? String(webFields.get("email") ?? "").trim().toLowerCase() : readEmail();
+    const submittedPassword = webFields ? String(webFields.get("password") ?? "") : password;
     setError(null);
     setInfo(null);
     if (!address || !submittedPassword) {
@@ -158,6 +157,45 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+  const submitLabel = mode === 'signup' ? t('auth.createAccount') : t('auth.doSignin');
+  const fields = (
+    <View style={{ marginTop: Space.md, gap: Space.md }}>
+      {mode === 'signup' && (
+        <Field
+          icon="person"
+          placeholder={t('auth.name')}
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="words"
+        />
+      )}
+      <Field
+        icon="mail"
+        placeholder={t('auth.email')}
+        inputRef={emailInput}
+        webName="email"
+        value={Platform.OS === 'web' ? undefined : email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoComplete={mode === 'signin' ? 'username' : 'email'}
+        autoCorrect={false}
+        autoCapitalize="none"
+      />
+      <Field
+        icon="lock-closed"
+        placeholder={t('auth.password')}
+        webName="password"
+        value={Platform.OS === 'web' ? undefined : password}
+        onChangeText={setPassword}
+        secureTextEntry
+        autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+        returnKeyType="go"
+        onSubmitEditing={() => void submit()}
+        autoCapitalize="none"
+      />
+    </View>
+  );
 
   return (
     <View style={styles.root}>
@@ -215,41 +253,22 @@ export default function Login() {
             ))}
           </View>
 
-          {/* Champs */}
-          <View style={{ marginTop: Space.md, gap: Space.md }}>
-            {mode === 'signup' && (
-              <Field
-                icon="person"
-                placeholder={t('auth.name')}
-                value={name}
-                onChangeText={setName}
-                autoCapitalize="words"
-              />
-            )}
-            <Field
-              icon="mail"
-              placeholder={t('auth.email')}
-              inputRef={emailInput}
-              value={Platform.OS === 'web' ? undefined : email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoComplete={mode === 'signin' ? 'username' : 'email'}
-              autoCorrect={false}
-              autoCapitalize="none"
-            />
-            <Field
-              icon="lock-closed"
-              placeholder={t('auth.password')}
-              inputRef={passwordInput}
-              value={Platform.OS === 'web' ? undefined : password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-              returnKeyType="go"
-              onSubmitEditing={() => void submit()}
-              autoCapitalize="none"
-            />
-          </View>
+          {Platform.OS === 'web' ? (
+            <form method="post" noValidate onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              void submit(new FormData(event.currentTarget));
+            }}>
+              {fields}
+              <button type="submit" disabled={loading} style={{
+                width: '100%', minHeight: 52, marginTop: Space.xl, border: 0,
+                borderRadius: Radius.pill, backgroundColor: c.primary, color: c.black,
+                fontSize: 15, fontWeight: 700, cursor: loading ? 'wait' : 'pointer',
+                opacity: loading ? 0.7 : 1,
+              }}>
+                {submitLabel}
+              </button>
+            </form>
+          ) : fields}
 
           {cruiseLogin && mode === 'signin' && Platform.OS === 'web' && (
             <Pressable accessibilityRole="button" disabled={loading} onPress={() => void sendCruiseLink()} style={{ marginTop: 16, minHeight: 48, padding: 14, borderWidth: 1, borderColor: c.accent, borderRadius: 14, alignItems: 'center' }}>
@@ -280,20 +299,19 @@ export default function Login() {
 
           </View>
 
-          {/* Bouton email */}
-          <Pressable
+          {Platform.OS !== 'web' && <Pressable
             accessibilityRole="button"
-            onPress={submit}
+            onPress={() => void submit()}
             disabled={loading}
             style={[styles.cta, loading && { opacity: 0.7 }]}>
             {loading ? (
               <ActivityIndicator color={c.black} />
             ) : (
               <T variant="label" color={c.black} style={{ fontSize: 15 }}>
-                {mode === 'signup' ? t('auth.createAccount') : t('auth.doSignin')}
+                {submitLabel}
               </T>
             )}
-          </Pressable>
+          </Pressable>}
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginTop: Space.xl }}>
             <T variant="caption" color={c.textMute}>
@@ -319,27 +337,39 @@ export default function Login() {
   );
 }
 
-// React Native Web forwards the DOM input. Safari Password AutoFill may set
-// its value without firing change; leaving web fields uncontrolled preserves it.
+// The email-only actions also read the live field value after browser autofill.
 function readLoginField(input: TextInput | null, fallback: string): string {
   if (Platform.OS !== 'web') return fallback;
   const value = (input as unknown as { value?: unknown } | null)?.value;
   return typeof value === 'string' ? value : fallback;
 }
 
-function Field(props: React.ComponentProps<typeof TextInput> & { icon: keyof typeof Ionicons.glyphMap; inputRef?: React.Ref<TextInput> }) {
-  const { icon, inputRef, ...rest } = props;
+function Field(props: React.ComponentProps<typeof TextInput> & { icon: keyof typeof Ionicons.glyphMap; inputRef?: React.Ref<TextInput>; webName?: string }) {
+  const { icon, inputRef, webName, ...rest } = props;
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   return (
     <View style={styles.field}>
       <Ionicons name={icon} size={18} color={c.textMute} />
-      <TextInput
+      {Platform.OS === 'web' && webName ? (
+        <input
+          ref={inputRef as unknown as React.Ref<HTMLInputElement>}
+          name={webName}
+          type={rest.secureTextEntry ? 'password' : 'email'}
+          autoComplete={rest.autoComplete}
+          autoCapitalize="none"
+          spellCheck={false}
+          enterKeyHint={rest.secureTextEntry ? 'go' : 'next'}
+          placeholder={rest.placeholder}
+          aria-label={rest.placeholder}
+          style={{ flex: 1, minWidth: 0, marginLeft: 10, padding: '15px 0', fontSize: 16, color: c.text, background: 'transparent', border: 0 }}
+        />
+      ) : <TextInput
         ref={inputRef}
         {...rest}
         placeholderTextColor={c.textMute}
         style={styles.input}
-      />
+      />}
     </View>
   );
 }
