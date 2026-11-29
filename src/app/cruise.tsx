@@ -3,6 +3,7 @@ import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { CruiseMediaDrop } from '@/components/CruiseMedia';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
@@ -106,6 +107,7 @@ export default function Cruise() {
   const [editionId, setEditionId] = useState('');
   const [segment, setSegment] = useState<CruiseSegment>('both');
   const [kind, setKind] = useState<CruiseKind>('journey');
+  const [mediaOpen, setMediaOpen] = useState(false);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -292,6 +294,11 @@ export default function Cruise() {
       {offline && <Card style={{ borderColor: accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
       {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
+      {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
+        <Action label={mediaOpen ? text('Fermer les souvenirs', 'Close memories') : text('Partager mes photos et vidéos', 'Share my photos and videos')} onPress={() => setMediaOpen(open => !open)} />
+        {mediaOpen && <CruiseMediaDrop key={`${userId}:${edition.id}`} edition={edition.id} user={userId}
+          access={snapshot.segments[edition.id]} initialSection={selectedSegment} fr={fr} />}
+      </>}
       {alerts.map(item => <Card key={item.id} style={{ borderColor: pink, marginBottom: 16 }}>
         <T color={accent}>{text('CHANGEMENT IMPORTANT', 'IMPORTANT UPDATE')}</T>
         <T variant="h2">{fr ? item.title : item.title_en || item.title}</T>

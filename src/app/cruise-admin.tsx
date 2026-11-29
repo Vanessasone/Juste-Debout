@@ -1,6 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, TextInput, View } from 'react-native';
+import { CruiseMediaTeam } from '@/components/CruiseMedia';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Palette } from '@/constants/brand';
 import { CruiseContent, CruiseEdition, CruiseKind, CruiseMembership, CruiseSegment, CruiseRole, cruiseDate, getCruise, isCruiseManager } from '@/lib/cruise';
@@ -28,7 +29,7 @@ export default function CruiseAdmin() {
   const [companionEmail, setCompanionEmail] = useState('');
   const [reviews, setReviews] = useState<Record<string, string>>({});
   const [members, setMembers] = useState<CruiseMembership[]>([]);
-  const [panel, setPanel] = useState<'content' | 'members' | 'edition'>('content');
+  const [panel, setPanel] = useState<'content' | 'members' | 'edition' | 'media'>('content');
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ ...blank });
   const [memberSegment, setMemberSegment] = useState<CruiseSegment | null>(null);
@@ -100,7 +101,8 @@ export default function CruiseAdmin() {
     {loading ? <ActivityIndicator color={c.accent} /> : !allowed ? <Card><T>Accès réservé aux responsables Cruise autorisés.</T><Button label="Réessayer" onPress={() => void load()} /></Card> : <>
       <Button label="Voir l’espace des cruisers" onPress={() => router.push('/cruise')} />
       <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{editions.map(e => <Button key={e.id} label={e.title} active={editionId === e.id} onPress={() => { setEditionId(e.id); setEditionDraft(null); setEditing(null); setForm({ ...blank }); }} />)}</ScrollView>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{([['content','Contenus'],['members','Accès voyageurs'],['edition','Le voyage']] as const).map(([id,label]) => <Button key={id} label={label} active={panel === id} onPress={() => { setPanel(id); if (id === 'edition') setEditionDraft(edition ? { ...edition } : null); }} />)}</View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{([['content','Contenus'],['members','Accès voyageurs'],['edition','Le voyage'],['media','Médias des voyageurs']] as const).map(([id,label]) => <Button key={id} label={label} active={panel === id} onPress={() => { setPanel(id); if (id === 'edition') setEditionDraft(edition ? { ...edition } : null); }} />)}</View>
+      {panel === 'media' && edition && <CruiseMediaTeam key={edition.id} edition={edition.id} />}
       {panel === 'content' && <>
         <Card><T variant="h1">{editing ? 'Modifier le contenu' : 'Nouveau contenu'}</T>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{(Object.keys(LABELS) as CruiseKind[]).map(kind => <Button key={kind} label={LABELS[kind]} active={form.kind === kind} onPress={() => setForm({ ...form, kind })} />)}</View>
