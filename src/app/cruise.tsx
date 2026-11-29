@@ -87,6 +87,9 @@ export default function Cruise() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [selectedDay, setSelectedDay] = useState('');
+  const [workshops, setWorkshops] = useState<Record<string, { registered: boolean; open: boolean }>>({});
+  const [workshopBusy, setWorkshopBusy] = useState<string | null>(null);
+  const [workshopError, setWorkshopError] = useState('');
   const [choicesReady, setChoicesReady] = useState(false);
   const requestId = useRef(0);
   const userId = session?.user.id;
@@ -142,6 +145,30 @@ export default function Cruise() {
   const segments = language === 'fr' ? { land: 'Terre · Rio', sea: 'Mer · Santos', both: 'Terre + Mer' } : { land: 'Land · Rio', sea: 'Sea · Santos', both: 'Land + Sea' };
   const visibleItems = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment));
   const sectionItems = visibleItems.filter(item => item.kind === kind);
+  useEffect(() => {
+    let active = true;
+    setWorkshops({});
+    setWorkshopError('');
+    if (userId && editionId && !offline && kind === 'schedule') {
+      void supabase.rpc('cruise_my_workshops', { edition: editionId }).then(({ data, error }) => {
+        if (!active) return;
+        if (error) { setWorkshopError('load'); return; }
+        setWorkshops(Object.fromEntries((data ?? []).map((row: { event_id: string; registered: boolean; open: boolean }) => [row.event_id, row])));
+      });
+    }
+    return () => { active = false; };
+  }, [userId, editionId, offline, kind, snapshot?.savedAt]);
+  async function setWorkshop(eventId: string, attending: boolean) {
+    if (workshopBusy || offline) return;
+    setWorkshopBusy(eventId);
+    setWorkshopError('');
+    try {
+      const { data, error } = await supabase.rpc('cruise_set_my_workshop', { event: eventId, attending });
+      if (error || data !== true) { setWorkshopError('save'); return; }
+      setWorkshops(before => before[eventId] ? { ...before, [eventId]: { ...before[eventId], registered: attending } } : before);
+    } catch { setWorkshopError('save'); }
+    finally { setWorkshopBusy(null); }
+  }
   const fr = language === 'fr';
   const text = (f: string, e: string) => fr ? f : e;
   const maps = (location: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.replace(' · ', ', '))}` as const;
@@ -278,6 +305,12 @@ export default function Cruise() {
         <View style={s.row}>{[false, true].map(value => <Pressable key={String(value)} accessibilityRole="button" accessibilityState={{ selected: favoritesOnly === value }} style={[s.pill, { backgroundColor: favoritesOnly === value ? pink : c.surface, borderColor: c.border }]} onPress={() => setFavoritesOnly(value)}><T color={favoritesOnly === value ? '#000' : c.text}>{value ? copy.favorites : copy.all}</T></Pressable>)}</View>
         {calendar && activeDay && <T variant="h2">{dateLabel(activeDay, { weekday: 'long', month: 'long', day: 'numeric' })}</T>}
         <T style={s.meta} color={c.textDim}>{copy.timezone} {edition.timezone}</T>
+        {Object.keys(workshops).length > 0 && <T style={s.meta} color={accent}>
+          {text('Full Out · Choisis les cours auxquels tu souhaites participer. Tu peux modifier tes choix jusqu’au début de chaque cours.', 'Full Out · Pick the classes you’d like to attend. You can change your choices until each class starts.')}
+        </T>}
+        {!!workshopError && <View accessibilityRole="alert"><T color={accent}>{workshopError === 'load'
+          ? text('Impossible de charger les préinscriptions. Actualise le programme pour réessayer.', 'Unable to load workshop sign-ups. Refresh the programme to try again.')
+          : text('La préinscription n’a pas pu être modifiée. Actualise le programme pour réessayer.', 'Your sign-up could not be updated. Refresh the programme to try again.')}</T></View>}
       </>}
       {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14 }}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
@@ -289,6 +322,13 @@ export default function Cruise() {
           </Link>
         )}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
+        {!offline && workshops[item.id] && <>
+          {workshops[item.id].registered && <T style={s.meta} color={accent}>{text('Préinscription enregistrée', 'Sign-up recorded')}</T>}
+          {workshops[item.id].open && item.starts_at && Date.parse(item.starts_at) > now &&
+            <Action disabled={!!workshopBusy} label={workshopBusy === item.id ? '…' : workshops[item.id].registered
+              ? text('Retirer ma préinscription', 'Withdraw my sign-up')
+              : text('Me préinscrire à ce cours', 'Sign up for this class')} onPress={() => void setWorkshop(item.id, !workshops[item.id].registered)} />}
+        </>}
       </Card>)}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
       <View style={{ marginTop: 24 }}>{!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}<T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
