@@ -160,6 +160,8 @@ export default function Cruise() {
   const next = kind === 'schedule' ? sectionItems.filter(item => !!item.starts_at && Date.parse(item.starts_at) >= now)
     .sort((a, b) => Date.parse(a.starts_at!) - Date.parse(b.starts_at!))[0] : undefined;
   const scheduleDays = new Set(sectionItems.map(item => itemDay(item.starts_at)).filter(Boolean));
+  const upcomingToday = next && itemDay(next.starts_at) === today ? next : undefined;
+  const upcomingLater = next && !upcomingToday ? next : undefined;
   const days = new Set(scheduleDays);
   if (edition && dayFormatter) {
     const end = Date.parse(edition.ends_on);
@@ -174,6 +176,14 @@ export default function Cruise() {
   const items = kind !== 'schedule' ? sectionItems : sectionItems.filter(item =>
     (!favoritesOnly || choices.favorites.includes(item.id)) &&
     (!calendar || !activeDay || itemDay(item.starts_at) === activeDay));
+  const renderUpcoming = (item: (typeof sectionItems)[number]) => edition && item.starts_at && <>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
+      <ScheduleVisual title={item.title} color={turquoise} />
+      <View style={{ flex: 1 }}><T variant="h2">{fr ? item.title : item.title_en || item.title}</T></View>
+    </View>
+    <T style={s.meta}>{cruiseDate(item.starts_at, edition.timezone, language)}</T>
+    {!!item.location.trim() && <><T>{item.location}</T><Link href={maps(item.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
+  </>;
   return <Screen><View style={s.container}>
     <PageHeader title="JUSTE DEBOUT CRUISE III" />
     <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? turquoise : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
@@ -209,19 +219,26 @@ export default function Cruise() {
         <T style={s.body}>{fr ? item.body : item.body_en || item.body}</T>
       </Card>)}
       {kind === 'journey' && !offline && userId && <CruiseTravelerProfile key={`${userId}:${edition.id}`} edition={edition.id} fr={fr} />}
-      {kind === 'schedule' && <Card style={{ marginBottom: 16 }}>
-        <T variant="h2">{text('Aujourd’hui', 'Today')}</T>
-        <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>
-        {next ? <>
-          <T color={accent}>{itemDay(next.starts_at) === today ? text('Prochain rendez-vous aujourd’hui', 'Coming up today') : text('Prochain rendez-vous', 'Next up')}</T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
-            <ScheduleVisual title={next.title} color={turquoise} />
-            <View style={{ flex: 1 }}><T variant="h2">{fr ? next.title : next.title_en || next.title}</T></View>
-          </View>
-          <T style={s.meta}>{cruiseDate(next.starts_at!, edition.timezone, language)}</T>
-          {!!next.location.trim() && <><T>{next.location}</T><Link href={maps(next.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
-        </> : <T>{text('Aucun prochain rendez-vous publié.', 'No upcoming activities have been published.')}</T>}
-      </Card>}
+      {kind === 'schedule' && <>
+        <Card style={{ marginBottom: 16, borderColor: pink }}>
+          <T variant="label">{text('Programme susceptible de changer', 'Schedule subject to change')}</T>
+          <T style={s.body}>{text(
+            'Certains horaires, lieux ou activités peuvent changer en raison de circonstances indépendantes de notre volonté, notamment la météo, le nombre de participants ou la disponibilité des salles. Consultez le programme et les annonces dans l’application pour les dernières mises à jour.',
+            'Some times, venues or activities may change due to circumstances beyond our control, including weather, participant numbers or venue availability. Check the programme and announcements in the app for the latest updates.',
+          )}</T>
+        </Card>
+        <Card style={{ marginBottom: 16 }}>
+          <T variant="h2">{text('Aujourd’hui', 'Today')}</T>
+          <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>
+          {upcomingToday ? renderUpcoming(upcomingToday) : <T>{scheduleDays.has(today)
+            ? text('Plus d’activité à venir aujourd’hui.', 'No more activities today.')
+            : text('Aucune activité programmée aujourd’hui.', 'No activities scheduled today.')}</T>}
+        </Card>
+        {upcomingLater && <Card style={{ marginBottom: 16 }}>
+          <T variant="label" color={accent}>{text('Prochain rendez-vous', 'Next up')}</T>
+          {renderUpcoming(upcomingLater)}
+        </Card>}
+      </>}
       {kind === 'schedule' && transfers.length > 0 && <Card style={{ marginBottom: 16 }}>
         <T variant="h2">{text('Pick-up et transferts', 'Pick-ups and transfers')}</T>
         {transfers.map(item => <View key={item.id} style={{ marginTop: 12 }}>
