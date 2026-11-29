@@ -33,5 +33,34 @@ const lib = exportsObject;
   assert.equal(intercepted,false,'The worker must never cache private API responses');
   handlers.fetch({request:{url:'https://justedeboutapp.com/billetterie',method:'GET',mode:'navigate'},respondWith:()=>{intercepted=true;}});
   assert.equal(intercepted,false,'Ticketing navigation must remain outside the Cruise worker');
+  const offlineExports = {};
+  const swCache = new Map();
+  const shellHtml = '<script src="/_expo/static/entry.js"></script>';
+  const appOrigin = 'https://justedeboutapp.com';
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/cruiseOffline.ts','utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, {
+    exports: offlineExports, require: () => lib, URL, Response, AbortController,
+    window: { location: { origin: appOrigin }, caches: {}, setTimeout, clearTimeout },
+    navigator: { onLine: true, serviceWorker: { register: async () => {}, ready: Promise.resolve({active:true}) } },
+    document: { querySelectorAll: () => [] },
+    DOMParser: class { parseFromString() { return { querySelectorAll: () => [{getAttribute: () => '/_expo/static/entry.js'}] }; } },
+    performance: { getEntriesByType: () => [{name: appOrigin+'/assets/fonts/missing.ttf'}] },
+    caches: { open: async () => ({ put: async (url, value) => swCache.set(url,value) }) },
+    fetch: async url => url === '/cruise' ? new Response(shellHtml,{ headers:{ 'content-type':'text/html' } })
+      : url.endsWith('.js') ? new Response('boot()', { headers:{ 'content-type':'application/javascript' } })
+      : new Response('', { status:404 }),
+  });
+  await offlineExports.prepareCruiseOfflineShell();
+  assert.ok(swCache.has('/cruise'), 'A missing font must not prevent saving the shell');
+  assert.ok(swCache.has(appOrigin+'/_expo/static/entry.js'), 'The entry bundle must come from the downloaded HTML');
+  const fileEdition = {id:'a',published:true,title:'Cruise',timezone:'America/Sao_Paulo'};
+  const makeItem = (title, segment, published = true, edition_id = 'a') => ({ title, kind:'schedule', segment, published, edition_id, starts_at:'2026-12-06T17:00:00Z' });
+  const file = offlineExports.cruiseOfflineText({ ...snapshot, content: [
+    makeItem('Visible Terre','land'),makeItem('Hidden Mer','sea'),makeItem('Hidden draft','land',false),makeItem('Hidden edition','land',true,'b'),
+  ] },fileEdition,'land','fr');
+  assert.match(file,/Visible Terre/);
+  assert.match(file,/14:00/);
+  assert.doesNotMatch(file,/Hidden/,'The downloaded file contains only the selected authorised segment and published edition');
   console.log('PASS: offline content filtering, account and edition isolation, expiry, preferences, permission errors, logout, timezone, API and ticketing exclusion');
 })().catch(error=>{console.error(error);process.exit(1);});

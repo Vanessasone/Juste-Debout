@@ -178,7 +178,7 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
+  const [loaded, fontError] = useFonts({
     // Police d'icônes Ionicons — indispensable sur web (sinon icônes = carrés vides).
     ...Ionicons.font,
     FKScreamer: require('@/assets/fonts/FKScreamer.ttf'),
@@ -195,10 +195,11 @@ export default function RootLayout() {
         const icon = document.createElement('link'); icon.rel = 'apple-touch-icon'; icon.href = '/app-icon.png'; document.head.appendChild(icon);
       }
     }
-    if (loaded) SplashScreen.hideAsync();
-  }, [loaded]);
+    if (loaded || fontError || Platform.OS === 'web') SplashScreen.hideAsync();
+  }, [loaded, fontError]);
 
-  if (!loaded) return null;
+  // Show the web app even if cached fonts are missing on an offline restart.
+  if (!loaded && !fontError && Platform.OS !== 'web') return null;
 
   return (
     <SafeAreaProvider>

@@ -11,7 +11,7 @@ import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { useThemeMode } from '@/lib/theme';
 import { clearOfflineCruise, CruiseKind, CruiseSegment, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
-import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
+import { cruiseOfflineText, downloadCruiseOfflineFile, prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
 
 // Official Juste Debout artist portraits. Match the artist, never the date or discipline alone.
 const turquoise = '#65E4DD';
@@ -100,6 +100,9 @@ export default function Cruise() {
     setLoading(true); setError(false); setNotice('');
     if (!userId) { setSnapshot(null); setManager(false); setLoading(false); return; }
     try {
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('network request failed: offline');
+      }
       const claim = await supabase.rpc('cruise_claim_my_companion_access');
       if (claim.error) throw claim.error;
       const [data, canManage] = await Promise.all([getCruise(), isCruiseManager()]);
@@ -134,8 +137,16 @@ export default function Cruise() {
     if (!userId || !snapshot) return;
     setSaving(true); setNotice('');
     try {
-      if (Platform.OS === 'web') await prepareCruiseOfflineShell();
       await saveCruiseOffline(userId, snapshot);
+      if (Platform.OS === 'web') {
+        try { await prepareCruiseOfflineShell(); }
+        catch {
+          setNotice(language === 'fr'
+            ? 'Le programme est enregistré, mais le navigateur n’a pas pu préparer la réouverture de l’appli sans réseau. Télécharge le fichier du programme ci-dessous.'
+            : 'The programme is saved, but your browser could not prepare the app to reopen offline. Download the programme file below.');
+          return;
+        }
+      }
       setNotice(copy.downloaded);
     } catch { setNotice(copy.saveError); }
     finally { setSaving(false); }
@@ -237,6 +248,18 @@ export default function Cruise() {
     </Card> : <>
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? turquoise : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
+      <Card style={{ marginBottom: 16 }}>
+        <T variant="h2">{text('Emporter le programme', 'Take the programme with you')}</T>
+        <T style={s.meta} color={c.textDim}>{text(
+          'Avant de couper Internet, enregistre le programme. Tu peux aussi télécharger un fichier à retrouver dans Fichiers sur iPhone, même sans ouvrir l’appli.',
+          'Save the programme before you disconnect. You can also download a file to open in Files on iPhone without opening the app.',
+        )}</T>
+        {!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}
+        {Platform.OS === 'web' && snapshot && selectedSegment && edition.published && <Action
+          label={text('Télécharger le fichier du programme', 'Download the programme file')}
+          onPress={() => downloadCruiseOfflineFile(cruiseOfflineText(snapshot, edition, selectedSegment, language))} />}
+        {!!notice && <T style={{ marginTop: 12 }} color={accent}>{notice}</T>}
+      </Card>
       {offline && <Card style={{ borderColor: accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
       {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
@@ -331,9 +354,9 @@ export default function Cruise() {
         </>}
       </Card>)}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
-      <View style={{ marginTop: 24 }}>{!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}<T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
+      <View style={{ marginTop: 24 }}><T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
     </>}
-    {!!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
+    {!edition && !!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
     {manager && <Action label={copy.manage} onPress={() => router.push('/cruise-admin')} />}
     <Pressable onPress={() => router.replace('/(tabs)')} style={{ marginVertical: 28, padding: 12 }}><T style={{ textAlign: 'center' }} color={c.textDim}>{copy.back}</T></Pressable>
   </View></Screen>;
