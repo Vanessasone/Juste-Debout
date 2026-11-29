@@ -5,15 +5,17 @@ import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, 
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
-import { Font, Palette } from '@/constants/brand';
+import { Font } from '@/constants/brand';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
-import { useColors } from '@/lib/theme';
+import { useThemeMode } from '@/lib/theme';
 import { clearOfflineCruise, CruiseKind, CruiseSegment, CruiseSnapshot, cruiseDate, getCruise, getCruiseChoices, getOfflineCruise, isCruiseManager, isCruiseNetworkError, saveCruiseChoices, saveCruiseOffline } from '@/lib/cruise';
 import { prepareCruiseOfflineShell } from '@/lib/cruiseOffline';
 
 // Official Juste Debout artist portraits. Match the artist, never the date or discipline alone.
+const turquoise = '#65E4DD';
+const pink = '#FF91B8';
 const artistPortraits: Record<string, string> = {
   candyman: 'candyman',
   orb: 'orb',
@@ -64,7 +66,8 @@ const KINDS: CruiseKind[] = ['journey', 'schedule', 'practical', 'announcement']
 const ICONS = { journey: 'compass-outline', schedule: 'calendar-outline', practical: 'information-circle-outline', announcement: 'megaphone-outline' } as const;
 
 export default function Cruise() {
-  const c = useColors();
+  const { colors: c, scheme } = useThemeMode();
+  const accent = scheme === 'light' ? '#07665F' : turquoise;
   const router = useRouter();
   const { session, initializing, signOut } = useAuth();
   const { locale } = useI18n();
@@ -173,35 +176,35 @@ export default function Cruise() {
     (!calendar || !activeDay || itemDay(item.starts_at) === activeDay));
   return <Screen><View style={s.container}>
     <PageHeader title="JUSTE DEBOUT CRUISE III" />
-    <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? Palette.primary : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
+    <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? turquoise : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
     <View style={s.hero}>
       <Wordmark height={24} color="#fff" />
-      <T color="#AAFF00" style={{ marginTop: 18, fontWeight: '800', letterSpacing: 2 }}>BRASIL 2026</T>
-      <View style={s.heroMeta}><T style={s.eyebrow} color="#FF8DB4">{copy.eyebrow}</T><Ionicons name="boat-outline" size={40} color={Palette.primary} /></View>
+      <T color={turquoise} style={{ marginTop: 18, fontWeight: '800', letterSpacing: 2 }}>BRASIL 2026</T>
+      <View style={s.heroMeta}><T style={s.eyebrow} color={pink}>{copy.eyebrow}</T><Ionicons name="boat-outline" size={40} color={turquoise} /></View>
       <T style={s.headline} color="#fff">{copy.title}</T>
       <T style={s.intro} color="#ddd">{copy.intro}</T>
     </View>
-    <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || access === 'both' || access === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? '#AAFF00' : '#FF5B92', borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
-    {(initializing || loading) ? <ActivityIndicator style={{ margin: 32 }} color={c.accent} /> : error ? <Card><T>{copy.error}</T><Action label={copy.refresh} onPress={() => void load()} /></Card> : !edition ? <Card>
-      <Ionicons name="lock-closed-outline" size={30} color={c.accent} />
+    <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || access === 'both' || access === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? turquoise : pink, borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
+    {(initializing || loading) ? <ActivityIndicator style={{ margin: 32 }} color={accent} /> : error ? <Card><T>{copy.error}</T><Action label={copy.refresh} onPress={() => void load()} /></Card> : !edition ? <Card>
+      <Ionicons name="lock-closed-outline" size={30} color={accent} />
       <T variant="h1" style={{ marginTop: 16 }}>{session ? copy.noAccess : copy.lockedTitle}</T>
       <T style={s.body} color={c.textDim}>{session ? copy.noAccessBody : copy.locked}</T>
       {!session ? <>
         <Action label={copy.login} onPress={() => router.push('/login?mode=signin&returnTo=cruise')} />
-        <Pressable accessibilityRole="button" onPress={() => router.push('/login?mode=signup&returnTo=cruise')} style={{ padding: 14, alignItems: 'center' }}><T color={c.accent}>{language === 'fr' ? 'Créer mon compte Juste Debout' : 'Create my Juste Debout account'}</T></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/login?mode=signup&returnTo=cruise')} style={{ padding: 14, alignItems: 'center' }}><T color={accent}>{language === 'fr' ? 'Créer mon compte Juste Debout' : 'Create my Juste Debout account'}</T></Pressable>
       </> : <>
         <T style={s.meta} color={c.textDim}>{language === 'fr' ? 'Compte connecté' : 'Signed in as'} : {session.user.email}</T>
         <Action label={copy.refresh} onPress={() => void load()} />
-        <Pressable accessibilityRole="button" onPress={async () => { try { await signOut(); router.replace('/login?mode=signin&returnTo=cruise'); } catch { setNotice(copy.error); } }} style={{ padding: 14, alignItems: 'center' }}><T color={c.accent}>{language === 'fr' ? 'Utiliser un autre compte' : 'Use a different account'}</T></Pressable>
+        <Pressable accessibilityRole="button" onPress={async () => { try { await signOut(); router.replace('/login?mode=signin&returnTo=cruise'); } catch { setNotice(copy.error); } }} style={{ padding: 14, alignItems: 'center' }}><T color={accent}>{language === 'fr' ? 'Utiliser un autre compte' : 'Use a different account'}</T></Pressable>
       </>}
     </Card> : <>
-      {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? Palette.primary : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
+      {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? turquoise : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
-      {offline && <Card style={{ borderColor: c.accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
-      {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? '#FF5B92' : '#AAFF00') : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
-      <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? c.accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? c.accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? c.accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
-      {alerts.map(item => <Card key={item.id} style={{ borderColor: c.accent, marginBottom: 16 }}>
-        <T color={c.accent}>{text('CHANGEMENT IMPORTANT', 'IMPORTANT UPDATE')}</T>
+      {offline && <Card style={{ borderColor: accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
+      {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
+      <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
+      {alerts.map(item => <Card key={item.id} style={{ borderColor: pink, marginBottom: 16 }}>
+        <T color={accent}>{text('CHANGEMENT IMPORTANT', 'IMPORTANT UPDATE')}</T>
         <T variant="h2">{fr ? item.title : item.title_en || item.title}</T>
         <T style={s.body}>{fr ? item.body : item.body_en || item.body}</T>
       </Card>)}
@@ -210,13 +213,13 @@ export default function Cruise() {
         <T variant="h2">{text('Aujourd’hui', 'Today')}</T>
         <T style={s.meta} color={c.textDim}>{dateLabel(today, { dateStyle: 'full' })}</T>
         {next ? <>
-          <T color={c.accent}>{itemDay(next.starts_at) === today ? text('Prochain rendez-vous aujourd’hui', 'Coming up today') : text('Prochain rendez-vous', 'Next up')}</T>
+          <T color={accent}>{itemDay(next.starts_at) === today ? text('Prochain rendez-vous aujourd’hui', 'Coming up today') : text('Prochain rendez-vous', 'Next up')}</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 6 }}>
-            <ScheduleVisual title={next.title} color={Palette.primary} />
+            <ScheduleVisual title={next.title} color={turquoise} />
             <View style={{ flex: 1 }}><T variant="h2">{fr ? next.title : next.title_en || next.title}</T></View>
           </View>
           <T style={s.meta}>{cruiseDate(next.starts_at!, edition.timezone, language)}</T>
-          {!!next.location.trim() && <><T>{next.location}</T><Link href={maps(next.location)} style={{ color: c.accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
+          {!!next.location.trim() && <><T>{next.location}</T><Link href={maps(next.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
         </> : <T>{text('Aucun prochain rendez-vous publié.', 'No upcoming activities have been published.')}</T>}
       </Card>}
       {kind === 'schedule' && transfers.length > 0 && <Card style={{ marginBottom: 16 }}>
@@ -225,7 +228,7 @@ export default function Cruise() {
           <T style={{ fontWeight: '700' }}>{fr ? item.title : item.title_en || item.title}</T>
           <T style={s.meta}>{item.starts_at ? cruiseDate(item.starts_at, edition.timezone, language) : text('Horaire à venir', 'Time to be announced')}</T>
           <T>{fr ? item.body : item.body_en || item.body}</T>
-          {!!item.location.trim() && <Link href={maps(item.location)} style={{ color: c.accent, paddingVertical: 10 }}>{text('Point de rendez-vous', 'Meeting point')}</Link>}
+          {!!item.location.trim() && <Link href={maps(item.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Point de rendez-vous', 'Meeting point')}</Link>}
         </View>)}
       </Card>}
       {kind === 'practical' && <Card style={{ marginBottom: 16 }}>
@@ -236,7 +239,7 @@ export default function Cruise() {
       {kind === 'schedule' && <>
         <View style={s.row}>{[false, true].map(value => (
           <Pressable key={String(value)} accessibilityRole="button" accessibilityState={{ selected: calendar === value }}
-            style={[s.pill, { backgroundColor: calendar === value ? Palette.primary : c.surface, borderColor: c.border }]}
+            style={[s.pill, { backgroundColor: calendar === value ? turquoise : c.surface, borderColor: c.border }]}
             onPress={() => setCalendar(value)}>
             <T color={calendar === value ? '#000' : c.text}>{value ? copy.calendar : copy.list}</T>
           </Pressable>
@@ -248,32 +251,32 @@ export default function Cruise() {
             return <Pressable key={day} accessibilityRole="button" accessibilityState={{ selected: active }}
               accessibilityLabel={dateLabel(day, { dateStyle: 'full' }) + (scheduleDays.has(day) ? ` · ${copy.activity}` : '')}
               onPress={() => setSelectedDay(day)}
-              style={[s.dateButton, { borderColor: active ? Palette.primary : c.border, backgroundColor: active ? Palette.primary : c.surface }]}>
+              style={[s.dateButton, { borderColor: active ? turquoise : c.border, backgroundColor: active ? turquoise : c.surface }]}>
               <T color={active ? '#000' : c.textDim} style={{ fontSize: 12 }}>{dateLabel(day, { weekday: 'short' })}</T>
               <T color={active ? '#000' : c.text} style={{ fontWeight: '700' }}>{dateLabel(day, { month: 'short', day: 'numeric' })}</T>
-              <View style={[s.dayDot, { backgroundColor: scheduleDays.has(day) ? (active ? '#000' : c.accent) : 'transparent' }]} />
+              <View style={[s.dayDot, { backgroundColor: scheduleDays.has(day) ? (active ? '#000' : accent) : 'transparent' }]} />
             </Pressable>;
           })}</View>
         </Card>}
-        <View style={s.row}>{[false, true].map(value => <Pressable key={String(value)} accessibilityRole="button" accessibilityState={{ selected: favoritesOnly === value }} style={[s.pill, { backgroundColor: favoritesOnly === value ? Palette.primary : c.surface, borderColor: c.border }]} onPress={() => setFavoritesOnly(value)}><T color={favoritesOnly === value ? '#000' : c.text}>{value ? copy.favorites : copy.all}</T></Pressable>)}</View>
+        <View style={s.row}>{[false, true].map(value => <Pressable key={String(value)} accessibilityRole="button" accessibilityState={{ selected: favoritesOnly === value }} style={[s.pill, { backgroundColor: favoritesOnly === value ? pink : c.surface, borderColor: c.border }]} onPress={() => setFavoritesOnly(value)}><T color={favoritesOnly === value ? '#000' : c.text}>{value ? copy.favorites : copy.all}</T></Pressable>)}</View>
         {calendar && activeDay && <T variant="h2">{dateLabel(activeDay, { weekday: 'long', month: 'long', day: 'numeric' })}</T>}
         <T style={s.meta} color={c.textDim}>{copy.timezone} {edition.timezone}</T>
       </>}
       {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14 }}>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={Palette.primary} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={c.accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={c.accent} size={25} /></Pressable>}</View>
-        {item.starts_at && <T style={s.meta} color={c.accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
+        {item.starts_at && <T style={s.meta} color={accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
         {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
         {item.kind === 'practical' && !!item.location.trim() && (
-          <Link href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location.replace(' · ', ', '))}`} style={[s.meta, { color: c.accent, textDecorationLine: 'underline', alignSelf: 'flex-start', paddingVertical: 8 }]}>
+          <Link href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location.replace(' · ', ', '))}`} style={[s.meta, { color: accent, textDecorationLine: 'underline', alignSelf: 'flex-start', paddingVertical: 8 }]}>
             {language === 'fr' ? 'Voir le plan dans Google Maps' : 'Open map in Google Maps'}
           </Link>
         )}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
       </Card>)}
-      {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={c.accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
+      {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
       <View style={{ marginTop: 24 }}>{!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}<T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
     </>}
-    {!!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={c.accent}>{notice}</T>}
+    {!!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
     {manager && <Action label={copy.manage} onPress={() => router.push('/cruise-admin')} />}
     <Pressable onPress={() => router.replace('/(tabs)')} style={{ marginVertical: 28, padding: 12 }}><T style={{ textAlign: 'center' }} color={c.textDim}>{copy.back}</T></Pressable>
   </View></Screen>;
@@ -284,7 +287,7 @@ function Action({ label, onPress, disabled = false }: { label: string; onPress: 
 const s = StyleSheet.create({
   eventImage: { width: 72, height: 78, borderRadius: 10, backgroundColor: '#28101F' },
   container: { maxWidth: 880, width: '100%', alignSelf: 'center' }, languages: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 12 },
-  hero: { backgroundColor: '#28101F', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#FF1F6E' },
+  hero: { backgroundColor: '#28101F', borderRadius: 24, padding: 26, marginBottom: 20, overflow: 'hidden', borderWidth: 1, borderColor: pink },
   heroMeta: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 28 },
   eyebrow: { fontSize: 14, letterSpacing: 1, flex: 1 }, headline: { fontFamily: Font.screamer, fontSize: 64, lineHeight: 64, marginTop: 8 }, intro: { fontSize: 17, lineHeight: 25, marginTop: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12 }, pill: { borderRadius: 24, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
@@ -292,6 +295,6 @@ const s = StyleSheet.create({
   dayDot: { height: 5, width: 5, borderRadius: 3, marginTop: 4 },
   navigation: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 }, nav: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 16, minWidth: '45%', flexGrow: 1 },
   body: { fontSize: 16, lineHeight: 25, marginTop: 12 }, meta: { fontSize: 14, lineHeight: 22, marginVertical: 6 },
-  action: { minHeight: 48, justifyContent: 'center', padding: 16, borderRadius: 12, backgroundColor: Palette.primary, marginTop: 12 },
+  action: { minHeight: 48, justifyContent: 'center', padding: 16, borderRadius: 12, backgroundColor: turquoise, marginTop: 12 },
   check: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth },
 });
