@@ -3,7 +3,7 @@ import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { CruiseMediaDrop } from '@/components/CruiseMedia';
+import { CruiseGallery, CruiseMediaDrop } from '@/components/CruiseMedia';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
@@ -97,7 +97,14 @@ function RadissonGymPlayer() {
 
 export default function Cruise() {
   const { colors: c, scheme } = useThemeMode();
-  const accent = scheme === 'light' ? '#07665F' : turquoise;
+  const light = scheme === 'light';
+  const accent = light ? '#07665F' : turquoise;
+  const rose = light ? '#962752' : pink;
+  const titleColor = (part: CruiseSegment) => part === 'sea' ? rose : accent;
+  const segmentCard = (part: CruiseSegment) => part === 'both' ? {} : {
+    backgroundColor: part === 'land' ? (light ? '#ECF9F7' : '#142020') : (light ? '#FFF0F6' : '#251923'),
+    borderColor: part === 'land' ? (light ? '#9ECFC9' : '#30504D') : (light ? '#E5B4CA' : '#583546'),
+  };
   const router = useRouter();
   const { session, initializing, signOut } = useAuth();
   const { locale } = useI18n();
@@ -107,7 +114,7 @@ export default function Cruise() {
   const [editionId, setEditionId] = useState('');
   const [segment, setSegment] = useState<CruiseSegment>('both');
   const [kind, setKind] = useState<CruiseKind>('journey');
-  const [mediaOpen, setMediaOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState<'drop' | 'gallery' | null>(null);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -280,7 +287,7 @@ export default function Cruise() {
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? turquoise : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
       <Card style={{ marginBottom: 16 }}>
-        <T variant="h2">{text('Emporter le programme', 'Take the programme with you')}</T>
+        <T variant="h2" color={accent}>{text('Emporter le programme', 'Take the programme with you')}</T>
         <T style={s.meta} color={c.textDim}>{text(
           'Avant de couper Internet, enregistre le programme. Tu peux aussi télécharger un fichier à retrouver dans Fichiers sur iPhone, même sans ouvrir l’appli.',
           'Save the programme before you disconnect. You can also download a file to open in Files on iPhone without opening the app.',
@@ -295,9 +302,13 @@ export default function Cruise() {
       {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
       {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
-        <Action label={mediaOpen ? text('Fermer les souvenirs', 'Close memories') : text('Partager mes photos et vidéos', 'Share my photos and videos')} onPress={() => setMediaOpen(open => !open)} />
-        {mediaOpen && <CruiseMediaDrop key={`${userId}:${edition.id}`} edition={edition.id} user={userId}
+        <View style={[s.row, { marginTop: 0, gap: 10 }]}>
+          <Action label={mediaOpen === 'drop' ? text('Fermer les souvenirs', 'Close memories') : text('Partager mes photos et vidéos', 'Share my photos and videos')} onPress={() => setMediaOpen(open => open === 'drop' ? null : 'drop')} />
+          <Action label={mediaOpen === 'gallery' ? text('Fermer la galerie', 'Close gallery') : text('Galerie du Cruise', 'Cruise gallery')} tone="pink" onPress={() => setMediaOpen(open => open === 'gallery' ? null : 'gallery')} />
+        </View>
+        {mediaOpen === 'drop' && <CruiseMediaDrop key={`${userId}:${edition.id}`} edition={edition.id} user={userId}
           access={snapshot.segments[edition.id]} initialSection={selectedSegment} fr={fr} />}
+        {mediaOpen === 'gallery' && <CruiseGallery key={`${userId}:${edition.id}`} edition={edition.id} fr={fr} titleColor={accent} seaColor={rose} />}
       </>}
       {alerts.map(item => <Card key={item.id} style={{ borderColor: pink, marginBottom: 16 }}>
         <T color={accent}>{text('CHANGEMENT IMPORTANT', 'IMPORTANT UPDATE')}</T>
@@ -371,8 +382,8 @@ export default function Cruise() {
           ? text('Impossible de charger les préinscriptions. Actualise le programme pour réessayer.', 'Unable to load workshop sign-ups. Refresh the programme to try again.')
           : text('La préinscription n’a pas pu être modifiée. Actualise le programme pour réessayer.', 'Your sign-up could not be updated. Refresh the programme to try again.')}</T></View>}
       </>}
-      {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14 }}>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1">{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
+      {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14, ...(kind === 'journey' || kind === 'practical' ? segmentCard(item.segment) : {}) }}>
+        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1" color={titleColor(item.segment)}>{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
         {item.starts_at && <T style={s.meta} color={accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
         {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
         {item.kind === 'practical' && !!item.location.trim() && (
@@ -391,7 +402,7 @@ export default function Cruise() {
               : text('Me préinscrire à ce cours', 'Sign up for this class')} onPress={() => void setWorkshop(item.id, !workshops[item.id].registered)} />}
         </>}
       </Card>)}
-      {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1">{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
+      {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1" color={rose}>{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
       <View style={{ marginTop: 24 }}><T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
     </>}
     {!edition && !!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
@@ -399,8 +410,8 @@ export default function Cruise() {
     <Pressable onPress={() => router.replace('/(tabs)')} style={{ marginVertical: 28, padding: 12 }}><T style={{ textAlign: 'center' }} color={c.textDim}>{copy.back}</T></Pressable>
   </View></Screen>;
 }
-function Action({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action, { opacity: disabled ? 0.5 : 1 }]}><T color="#000" style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{label}</T></Pressable>;
+function Action({ label, onPress, disabled = false, tone }: { label: string; onPress: () => void; disabled?: boolean; tone?: 'pink' }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action, tone === 'pink' && { backgroundColor: pink }, { opacity: disabled ? 0.5 : 1 }]}><T color="#000" style={{ fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{label}</T></Pressable>;
 }
 const s = StyleSheet.create({
   eventImage: { width: 72, height: 78, borderRadius: 10, backgroundColor: '#28101F' },
