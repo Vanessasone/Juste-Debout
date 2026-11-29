@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
@@ -64,6 +65,34 @@ const COPY = {
 };
 const KINDS: CruiseKind[] = ['journey', 'schedule', 'practical', 'announcement'];
 const ICONS = { journey: 'compass-outline', schedule: 'calendar-outline', practical: 'information-circle-outline', announcement: 'megaphone-outline' } as const;
+const RADISSON_HOTEL_TIPS_ID = 'bda4d5d0-3378-4864-aeee-202601000101';
+const RADISSON_GYM_VIDEO_PATH = '/media/cruise-brasil-radisson-gym.mp4';
+
+function RadissonGymVideo({ fr }: { fr: boolean }) {
+  const [open, setOpen] = useState(false);
+  return <View style={{ alignItems: 'flex-start' }}>
+    <Action
+      label={open
+        ? (fr ? 'Fermer la vidéo' : 'Close video')
+        : (fr ? 'Voir la salle de sport' : 'See the gym')}
+      onPress={() => setOpen(value => !value)}
+    />
+    {open && <RadissonGymPlayer />}
+  </View>;
+}
+
+function RadissonGymPlayer() {
+  const source = Platform.OS === 'web'
+    ? RADISSON_GYM_VIDEO_PATH
+    : `https://justedeboutapp.com${RADISSON_GYM_VIDEO_PATH}`;
+  const player = useVideoPlayer(source);
+  return <VideoView
+    player={player}
+    nativeControls
+    contentFit="contain"
+    style={{ width: '100%', maxWidth: 260, aspectRatio: 384 / 682, marginTop: 8, backgroundColor: '#000' }}
+  />;
+}
 
 export default function Cruise() {
   const { colors: c, scheme } = useThemeMode();
@@ -345,6 +374,8 @@ export default function Cruise() {
           </Link>
         )}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
+        {item.kind === 'practical' && item.segment === 'land' && item.id === RADISSON_HOTEL_TIPS_ID && !offline &&
+          <RadissonGymVideo fr={fr} />}
         {!offline && workshops[item.id] && <>
           {workshops[item.id].registered && <T style={s.meta} color={accent}>{text('Préinscription enregistrée', 'Sign-up recorded')}</T>}
           {workshops[item.id].open && item.starts_at && Date.parse(item.starts_at) > now &&
