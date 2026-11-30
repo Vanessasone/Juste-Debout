@@ -64,7 +64,7 @@ const COPY = {
     error: 'We could not load your space. Please try again when your connection is restored.', saveError: 'Saving failed. Please try again with a connection.', pending: 'The team will publish your trip details here.', back: 'Back to the app',
   },
 };
-const KINDS: CruiseKind[] = ['journey', 'schedule', 'practical', 'announcement'];
+const KINDS: CruiseKind[] = ['practical', 'journey', 'schedule', 'announcement'];
 const ICONS = { journey: 'compass-outline', schedule: 'calendar-outline', practical: 'information-circle-outline', announcement: 'megaphone-outline' } as const;
 const RADISSON_HOTEL_TIPS_ID = 'bda4d5d0-3378-4864-aeee-202601000101';
 const RADISSON_GYM_VIDEO_PATH = '/media/cruise-brasil-radisson-gym.mp4';
@@ -113,7 +113,7 @@ export default function Cruise() {
   const [snapshot, setSnapshot] = useState<CruiseSnapshot | null>(null);
   const [editionId, setEditionId] = useState('');
   const [segment, setSegment] = useState<CruiseSegment>('both');
-  const [kind, setKind] = useState<CruiseKind>('journey');
+  const [kind, setKind] = useState<CruiseKind>('practical');
   const [mediaOpen, setMediaOpen] = useState<'drop' | 'gallery' | null>(null);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -260,6 +260,20 @@ export default function Cruise() {
     <T style={s.meta}>{cruiseDate(item.starts_at, edition.timezone, language)}</T>
     {!!item.location.trim() && <><T>{item.location}</T><Link href={maps(item.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Itinéraire', 'Directions')}</Link></>}
   </>;
+  const downloadCard = (
+      <Card style={{ marginBottom: 16 }}>
+        <T variant="h2" color={accent}>{text('Emporter le programme', 'Take the programme with you')}</T>
+        <T style={s.meta} color={c.textDim}>{text(
+          'Avant de couper Internet, enregistre le programme. Tu peux aussi télécharger un fichier à retrouver dans Fichiers sur iPhone, même sans ouvrir l’appli.',
+          'Save the programme before you disconnect. You can also download a file to open in Files on iPhone without opening the app.',
+        )}</T>
+        {!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}
+        {Platform.OS === 'web' && snapshot && selectedSegment && edition?.published && <Action
+          label={text('Télécharger le fichier du programme', 'Download the programme file')}
+          onPress={() => downloadCruiseOfflineFile(cruiseOfflineText(snapshot, edition, selectedSegment, language))} />}
+        {!!notice && <T style={{ marginTop: 12 }} color={accent}>{notice}</T>}
+      </Card>
+  );
   return <Screen><View style={s.container}>
     <PageHeader title="JUSTE DEBOUT CRUISE III" />
     <View style={s.languages}>{(['fr', 'en'] as const).map(lang => <Pressable key={lang} accessibilityRole="button" accessibilityState={{ selected: language === lang }} onPress={() => setLanguage(lang)} style={[s.pill, { borderColor: c.border, backgroundColor: language === lang ? turquoise : c.surface }]}><T color={language === lang ? '#000' : c.text}>{lang.toUpperCase()}</T></Pressable>)}</View>
@@ -286,21 +300,24 @@ export default function Cruise() {
     </Card> : <>
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? turquoise : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
-      <Card style={{ marginBottom: 16 }}>
-        <T variant="h2" color={accent}>{text('Emporter le programme', 'Take the programme with you')}</T>
-        <T style={s.meta} color={c.textDim}>{text(
-          'Avant de couper Internet, enregistre le programme. Tu peux aussi télécharger un fichier à retrouver dans Fichiers sur iPhone, même sans ouvrir l’appli.',
-          'Save the programme before you disconnect. You can also download a file to open in Files on iPhone without opening the app.',
-        )}</T>
-        {!offline && <Action label={saving ? '…' : copy.download} onPress={() => void download()} disabled={saving} />}
-        {Platform.OS === 'web' && snapshot && selectedSegment && edition.published && <Action
-          label={text('Télécharger le fichier du programme', 'Download the programme file')}
-          onPress={() => downloadCruiseOfflineFile(cruiseOfflineText(snapshot, edition, selectedSegment, language))} />}
-        {!!notice && <T style={{ marginTop: 12 }} color={accent}>{notice}</T>}
-      </Card>
       {offline && <Card style={{ borderColor: accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
       {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
-      <View style={s.navigation}>{KINDS.map(k => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: kind === k }} onPress={() => setKind(k)} style={[s.nav, { borderColor: kind === k ? accent : c.border, backgroundColor: kind === k ? c.surface2 : c.surface }]}><Ionicons name={ICONS[k]} size={23} color={kind === k ? accent : c.textDim} /><T style={{ fontSize: 15 }} color={kind === k ? accent : c.text}>{copy[k]}</T>{k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}</Pressable>)}</View>
+      <View style={s.navigation}>{KINDS.map(k => {
+        const selected = kind === k;
+        const highlighted = k === 'practical';
+        const foreground = highlighted ? '#141014' : selected ? accent : c.text;
+        return <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setKind(k)}
+          style={[s.nav, {
+            borderColor: highlighted ? (selected ? '#141014' : turquoise) : selected ? accent : c.border,
+            backgroundColor: highlighted ? turquoise : selected ? c.surface2 : c.surface,
+            borderWidth: highlighted && selected ? 2 : 1,
+          }]}>
+          <Ionicons name={ICONS[k]} size={23} color={highlighted || selected ? foreground : c.textDim} />
+          <T style={{ fontSize: 15, fontWeight: highlighted ? '800' : '400' }} color={foreground}>{copy[k]}</T>
+          {k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}
+        </Pressable>;
+      })}</View>
+      {kind !== 'practical' && downloadCard}
       {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
         <View style={[s.row, { marginTop: 0, gap: 10 }]}>
           <Action label={mediaOpen === 'drop' ? text('Fermer les souvenirs', 'Close memories') : text('Partager mes photos et vidéos', 'Share my photos and videos')} onPress={() => setMediaOpen(open => open === 'drop' ? null : 'drop')} />
@@ -344,10 +361,6 @@ export default function Cruise() {
           <T>{fr ? item.body : item.body_en || item.body}</T>
           {!!item.location.trim() && <Link href={maps(item.location)} style={{ color: accent, paddingVertical: 10 }}>{text('Point de rendez-vous', 'Meeting point')}</Link>}
         </View>)}
-      </Card>}
-      {kind === 'practical' && <Card style={{ marginBottom: 16 }}>
-        <T variant="h2">{text('Besoin d’aide ?', 'Need help?')}</T>
-        <T style={s.body}>{text('Retrouve l’adresse de l’hôtel et les points de rendez-vous dans les fiches ci-dessous. Enregistre les infos hors connexion avant de partir.', 'Find the hotel address and meeting points below. Save the information for offline use before leaving.')}</T>
       </Card>}
       {kind === 'journey' && <Card style={{ marginBottom: 16 }}><T style={s.body}>{(language === 'en' ? edition.introduction_en || edition.introduction : edition.introduction) || copy.pending}</T></Card>}
       {kind === 'schedule' && <>
@@ -402,6 +415,11 @@ export default function Cruise() {
               : text('Me préinscrire à ce cours', 'Sign up for this class')} onPress={() => void setWorkshop(item.id, !workshops[item.id].registered)} />}
         </>}
       </Card>)}
+      {kind === 'practical' && <Card style={{ marginBottom: 16 }}>
+        <T variant="h2">{text('Besoin d’aide ?', 'Need help?')}</T>
+        <T style={s.body}>{text('Retrouve l’adresse de l’hôtel et les points de rendez-vous dans les fiches ci-dessous. Enregistre les infos hors connexion avant de partir.', 'Find the hotel address and meeting points below. Save the information for offline use before leaving.')}</T>
+      </Card>}
+      {kind === 'practical' && downloadCard}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1" color={rose}>{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
       <View style={{ marginTop: 24 }}><T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
     </>}
