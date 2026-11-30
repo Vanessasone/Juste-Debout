@@ -312,7 +312,9 @@ export default function Cruise() {
     finally { setSaving(false); }
   }
   const access = manager ? 'both' : snapshot?.segments?.[editionId];
-  const selectedSegment = access === 'both' ? segment : access;
+  // Brasil participants can browse both itineraries without changing their booking or entitlements.
+  const browseAccess = access && editionId === 'bda4d5d0-3378-4864-aeee-202600000001' ? 'both' : access;
+  const selectedSegment = browseAccess === 'both' ? segment : browseAccess;
   const segments = language === 'fr' ? { land: 'Terre · Rio', sea: 'Mer · Santos', both: 'Terre + Mer' } : { land: 'Land · Rio', sea: 'Sea · Santos', both: 'Land + Sea' };
   const visibleItems = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment));
   const sectionItems = visibleItems.filter(item => item.kind === kind);
@@ -406,7 +408,7 @@ export default function Cruise() {
       <T style={s.headline} color="#fff">{copy.title}</T>
       <T style={s.intro} color="#ddd">{copy.intro}</T>
     </View>
-    <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || access === 'both' || access === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? turquoise : pink, borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
+    <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || browseAccess === 'both' || browseAccess === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? turquoise : pink, borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
     {Platform.OS === 'web' && updateAvailable && <Card style={{ borderColor: accent, marginBottom: 14 }}>
       <T variant="h2" color={accent}>{text('Nouvelle version disponible', 'New version available')}</T>
       <Action label={text('Ouvrir la dernière version', 'Open the latest version')} onPress={() => window.location.reload()} />
@@ -427,7 +429,7 @@ export default function Cruise() {
       {snapshot && snapshot.editions.length > 1 && <ScrollView horizontal contentContainerStyle={s.row}>{snapshot.editions.map(e => <Pressable key={e.id} style={[s.pill, { borderColor: c.border, backgroundColor: e.id === editionId ? turquoise : c.surface }]} onPress={() => { setEditionId(e.id); setSelectedDay(''); }}><T color={e.id === editionId ? '#000' : c.text}>{e.title}</T></Pressable>)}</ScrollView>}
       <View style={{ marginVertical: 20 }}><T variant="title">{edition.title}</T><T color={c.textDim} style={{ marginTop: 6 }}>{edition.ship} · {cruiseDate(edition.starts_on, edition.timezone, language, false)} — {cruiseDate(edition.ends_on, edition.timezone, language, false)}</T></View>
       {offline && <Card style={{ borderColor: accent }}><T variant="h2">{copy.offline}</T><T style={s.body}>{copy.offlineHint}</T></Card>}
-      {access && <View style={s.row}>{(access === 'both' ? (['both','land','sea'] as const) : [access]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
+      {browseAccess && <View style={s.row}>{(browseAccess === 'both' ? (['both','land','sea'] as const) : [browseAccess]).map(v => <Pressable key={v} accessibilityRole="button" accessibilityState={{selected: selectedSegment === v}} onPress={() => { setSegment(v); setSelectedDay(''); }} style={[s.pill,{ backgroundColor: selectedSegment === v ? (v === 'sea' ? pink : turquoise) : c.surface, borderColor: c.border }]}><T color={selectedSegment === v ? '#141014' : c.text}>{segments[v]}</T></Pressable>)}</View>}
       <View style={s.navigation}>{KINDS.map(k => {
         const selected = kind === k;
         const highlighted = k === 'practical';
