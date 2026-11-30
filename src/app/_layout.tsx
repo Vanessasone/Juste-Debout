@@ -26,6 +26,29 @@ function RootNavigator() {
   const { recover, returnTo } = useGlobalSearchParams<{ recover?: string; returnTo?: string }>();
   const router = useRouter();
 
+  const cruisePage = segments[0] === 'cruise';
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    for (const [rel, href] of [
+      ['manifest', cruisePage ? '/cruise.webmanifest' : '/manifest.webmanifest'],
+      ['apple-touch-icon', cruisePage ? '/media/cruise-brasil-icon-180.png' : '/app-icon.png'],
+    ]) {
+      const link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`) ?? document.createElement('link');
+      link.rel = rel;
+      if (link.getAttribute('href') !== href) link.href = href;
+      if (rel === 'apple-touch-icon') {
+        if (cruisePage) link.sizes.value = '180x180';
+        else link.removeAttribute('sizes');
+      }
+      if (!link.isConnected) document.head.appendChild(link);
+    }
+    const title = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]')
+      ?? document.createElement('meta');
+    title.name = 'apple-mobile-web-app-title';
+    title.content = cruisePage ? 'JD Brasil' : 'Juste Debout';
+    if (!title.isConnected) document.head.appendChild(title);
+  }, [cruisePage]);
+
   useEffect(() => {
     if (initializing) return;
     let cancelled = false;
@@ -187,14 +210,6 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      if (!document.querySelector('link[rel="manifest"]')) {
-        const link = document.createElement('link'); link.rel = 'manifest'; link.href = '/manifest.webmanifest'; document.head.appendChild(link);
-      }
-      if (!document.querySelector('link[rel="apple-touch-icon"]')) {
-        const icon = document.createElement('link'); icon.rel = 'apple-touch-icon'; icon.href = '/app-icon.png'; document.head.appendChild(icon);
-      }
-    }
     if (loaded || fontError || Platform.OS === 'web') SplashScreen.hideAsync();
   }, [loaded, fontError]);
 

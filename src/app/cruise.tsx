@@ -95,6 +95,11 @@ function RadissonGymPlayer() {
   />;
 }
 
+type CruiseInstallPrompt = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+};
+
 export default function Cruise() {
   const { colors: c, scheme } = useThemeMode();
   const light = scheme === 'light';
@@ -132,8 +137,82 @@ export default function Cruise() {
   const [choicesReady, setChoicesReady] = useState(false);
   const requestId = useRef(0);
   const inFlight = useRef(false);
+  const [installPrompt, setInstallPrompt] = useState<CruiseInstallPrompt | null>(null);
+  const [installGuide, setInstallGuide] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState('');
+  const reloading = useRef(false);
   const userId = session?.user.id;
   const edition = snapshot?.editions.find(e => e.id === editionId);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    setInstalled(window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true);
+    const offer = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as CruiseInstallPrompt);
+    };
+    const done = () => { setInstalled(true); setInstallPrompt(null); setInstallGuide(false); };
+    window.addEventListener('beforeinstallprompt', offer);
+    window.addEventListener('appinstalled', done);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', offer);
+      window.removeEventListener('appinstalled', done);
+    };
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const current = document.querySelector<HTMLMetaElement>('meta[name="jd-web-release"]')?.content;
+    if (!current) return;
+    const stop = new AbortController();
+    async function checkRelease() {
+      if (document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      try {
+        const result = await fetch('/cruise-release.json', { cache: 'no-store', signal: stop.signal });
+        if (!result.ok) return;
+        const { release } = await result.json();
+        if (!stop.signal.aborted && typeof release === 'string' && /^[a-f0-9]{64}$/.test(release) && release !== current) setUpdateAvailable(release);
+      } catch { /* Keep the downloaded edition available when the connection drops. */ }
+    }
+    void checkRelease();
+    const timer = setInterval(checkRelease, 60000);
+    document.addEventListener('visibilitychange', checkRelease);
+    window.addEventListener('pageshow', checkRelease);
+    window.addEventListener('online', checkRelease);
+    return () => {
+      stop.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkRelease);
+      window.removeEventListener('pageshow', checkRelease);
+      window.removeEventListener('online', checkRelease);
+    };
+  }, []));
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !updateAvailable || kind !== 'practical' || mediaOpen || saving || installGuide || !edition || offline || reloading.current) return;
+    if (document.visibilityState === 'hidden' || !navigator.onLine) return;
+    // Other tabs may contain forms. Offer a reload there without interrupting edits.
+    try {
+      const key = 'jd-cruise-auto-reload';
+      if (window.sessionStorage.getItem(key) === updateAvailable) return;
+      window.sessionStorage.setItem(key, updateAvailable);
+    } catch { return; }
+    reloading.current = true;
+    window.location.reload();
+  }, [updateAvailable, kind, mediaOpen, saving, installGuide, edition, offline]);
+
+  async function installCruise() {
+    if (!installPrompt) { setInstallGuide(value => !value); return; }
+    const prompt = installPrompt;
+    setInstallPrompt(null);
+    try {
+      await prompt.prompt();
+      if ((await prompt.userChoice).outcome === 'accepted') { setInstalled(true); return; }
+    } catch { /* The browser menu is always available as a fallback. */ }
+    setInstallGuide(true);
+  }
 
   const load = useCallback(async (mode: 'initial' | 'background' | 'manual' = 'initial') => {
     if (mode !== 'initial' && inFlight.current) return;
@@ -151,8 +230,9 @@ export default function Cruise() {
         throw new Error('network request failed: offline');
       }
       const claim = await supabase.rpc('cruise_claim_my_companion_access');
-      if (claim.error) throw claim.error;
       const [data, canManage] = await Promise.all([getCruise(), isCruiseManager()]);
+      // An invitation lookup failure must not block a participant who already has access.
+      if (claim.error && !data.editions.length) throw claim.error;
       if (request !== requestId.current) return;
       setSnapshot(data); setManager(canManage); setOffline(false); setError(false);
       setEditionId(previous => data.editions.some(e => e.id === previous) ? previous : data.editions[0]?.id ?? '');
@@ -327,6 +407,10 @@ export default function Cruise() {
       <T style={s.intro} color="#ddd">{copy.intro}</T>
     </View>
     <View style={s.navigation}>{(['land', 'sea'] as const).filter(v => !edition || access === 'both' || access === v).map(v => <View key={v} style={[s.nav, { backgroundColor: v === 'land' ? turquoise : pink, borderColor: '#28101F' }]}><Ionicons name={v === 'land' ? 'earth-outline' : 'boat-outline'} size={22} color="#141014" /><View><T color="#141014" style={{fontWeight: '800'}}>{segments[v]}</T><T color="#241322">{v === 'land' ? (language === 'fr' ? '30 nov. – 5 déc.' : '30 Nov – 5 Dec') : (language === 'fr' ? '5 – 12 déc.' : '5 – 12 Dec')}</T></View></View>)}</View>
+    {Platform.OS === 'web' && updateAvailable && <Card style={{ borderColor: accent, marginBottom: 14 }}>
+      <T variant="h2" color={accent}>{text('Nouvelle version disponible', 'New version available')}</T>
+      <Action label={text('Ouvrir la dernière version', 'Open the latest version')} onPress={() => window.location.reload()} />
+    </Card>}
     {(initializing || loading) ? <ActivityIndicator style={{ margin: 32 }} color={accent} /> : error ? <Card><T>{copy.error}</T><Action label={copy.refresh} onPress={() => void load()} /></Card> : !edition ? <Card>
       <Ionicons name="lock-closed-outline" size={30} color={accent} />
       <T variant="h1" style={{ marginTop: 16 }}>{session ? copy.noAccess : copy.lockedTitle}</T>
@@ -472,6 +556,17 @@ export default function Cruise() {
       {kind === 'practical' && downloadCard}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1" color={rose}>{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
     </>}
+    {Platform.OS === 'web' && !installed && <Card style={{ borderColor: accent, marginTop: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Image source={{ uri: '/media/cruise-brasil-icon-180.png' }} accessible={false} style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: '#fff' }} />
+        <T variant="h2" color={accent}>{text('Cruise sur ton écran d’accueil', 'Cruise on your home screen')}</T>
+      </View>
+      <Action label={text('Installer l’appli JD Brasil', 'Install the JD Brasil app')} onPress={() => void installCruise()} />
+      {installGuide && <>
+        <T style={s.body}>{text('iPhone ou iPad : ouvre cette page dans Safari, puis touche Partager → Sur l’écran d’accueil. Active « Ouvrir comme app web » si l’option apparaît, puis touche Ajouter.', 'iPhone or iPad: open this page in Safari, then tap Share → Add to Home Screen. Turn on Open as Web App if offered, then tap Add.')}</T>
+        <T style={s.body}>{text('Android : ouvre cette page dans Chrome, puis touche ⋮ → Installer l’application ou Ajouter à l’écran d’accueil.', 'Android: open this page in Chrome, then tap ⋮ → Install app or Add to Home Screen.')}</T>
+      </>}
+    </Card>}
     {!edition && !!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
     {manager && <Action label={copy.manage} onPress={() => router.push('/cruise-admin')} />}
     <Pressable onPress={() => router.replace('/(tabs)')} style={{ marginVertical: 28, padding: 12 }}><T style={{ textAlign: 'center' }} color={c.textDim}>{copy.back}</T></Pressable>

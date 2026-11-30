@@ -3,8 +3,63 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!_vercel/|_expo/|assets/|media/|email/|cruise-sw\\.js|favicon\\.ico|manifest\\.webmanifest|app-icon\\.png).*)",
+      "source": "/cruise",
+      "destination": "/cruise-entry.html"
+    },
+    {
+      "source": "/((?!_vercel/|_expo/|assets/|media/|email/|cruise-entry\\.html|cruise-release\\.json|cruise\\.webmanifest|cruise-sw\\.js|favicon\\.ico|manifest\\.webmanifest|app-icon\\.png).*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/cruise",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/cruise-entry.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/cruise-release.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/cruise-sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/cruise.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }
