@@ -26,6 +26,9 @@ import { getTicketProducts, TicketProduct } from '@/lib/ticketing';
 import { EARLY_BIRD_END, EARLY_BIRD_START, earlyBirdState } from '@/lib/earlyBird';
 import { checkoutPromo, displayedTicketPrice, ticketGroup, TicketGroup } from '@/lib/ticketSalesPresentation';
 
+const CYBER_START = Date.parse('2026-11-30T00:00:00+01:00');
+const CYBER_END = Date.parse('2026-12-05T00:00:00+01:00');
+const CYBER_PASSES = new Set(['two_days','three_days','four_days','vip_sat','vip_sun','vip_two_days','black_card']);
 const PARIS_EVENT_ID = 'eb0025ca-b597-4708-9d47-b24ebbf507b5';
 
 export default function Tickets() {
@@ -55,8 +58,8 @@ export default function Tickets() {
 
   useEffect(() => {
     const refresh = () => setNow(Date.now());
-    const boundary = now < EARLY_BIRD_START ? EARLY_BIRD_START : EARLY_BIRD_END;
-    const timer = now < boundary ? setTimeout(refresh, Math.min(2147483647, boundary - now + 10)) : undefined;
+    const boundary = Math.min(...[EARLY_BIRD_START, EARLY_BIRD_END, CYBER_START, CYBER_END].filter(at => at > now));
+    const timer = Number.isFinite(boundary) ? setTimeout(refresh, Math.min(2147483647, boundary - now + 10)) : undefined;
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });
     return () => { clearTimeout(timer); subscription.remove(); };
   }, [now]);
@@ -64,6 +67,7 @@ export default function Tickets() {
   const earlyPhase = earlyBirdState(now).phase;
   const earlyActive = earlyPhase === 'active';
   const effectivePromo = promo.trim() === '48' && !earlyActive ? '' : promo;
+  const cyberActive = eventId === PARIS_EVENT_ID && now >= CYBER_START && now < CYBER_END;
   const showOffers = (nextGroup?: TicketGroup) => {
     if (nextGroup) setGroup(nextGroup);
     scrollRef.current?.scrollTo({ y: offersY.current, animated: true });
@@ -179,8 +183,14 @@ export default function Tickets() {
         <Ionicons name="map-outline" size={24} color={c.primary}/>
       </Pressable>
 
+      {cyberActive && <View style={{ backgroundColor: '#B5FC44', borderRadius: 14, padding: 16, marginTop: Space.lg }}>
+        <T variant="h3" color="#000000">{locale === 'fr' ? 'Cyber Monday : −20 % sur le 2ᵉ pass' : 'Cyber Monday: 20% off your second pass'}</T>
+        <T variant="small" color="#000000">{locale === 'fr'
+          ? 'Remise automatique sur le 2ᵉ pass identique : 2, 3 ou 4 jours, VIP ou Black Card. Jusqu’au 4 décembre à 23 h 59 (Paris). Hors pass Famille et Groupe. Non cumulable.'
+          : 'Automatic discount on your second identical 2-, 3- or 4-day pass, VIP pass or Black Card. Ends 4 December at 11:59 pm Paris time. Excludes Family and Group passes. Cannot be combined with other offers.'}</T>
+      </View>}
       <View style={{ marginTop: Space.lg }}>
-        <T variant="h3" color={c.text} style={{ marginBottom: 10 }}>{ct('promo')}</T>
+        <T variant="h3"  color={c.text} style={{ marginBottom: 10 }}>{ct('promo')}</T>
         <TextInput
           accessibilityLabel={ct('promo')}
           value={effectivePromo}
@@ -215,7 +225,9 @@ export default function Tickets() {
           const displayCents = displayedTicketPrice(p, effectivePromo, now);
           const discounted = displayCents < p.price_cents;
           const price = (displayCents / 100).toFixed(0);
-          const total = ((displayCents * q) / 100).toFixed(0);
+          const cyberDiscount = cyberActive && p.active && q >= 2 && CYBER_PASSES.has(p.code) && !checkoutPromo(p, effectivePromo, now) ? Math.round(p.price_cents / 5) : 0;
+          const totalCents = displayCents * q - cyberDiscount;
+          const total = (totalCents / 100).toLocaleString(locale, { maximumFractionDigits: 2 });
           const previewOnly = !p.active && ['three_days', 'four_days'].includes(p.code);
           const vip = ['vip_sat','vip_sun','vip_two_days'].includes(p.code);
           const bc = p.code === 'black_card';

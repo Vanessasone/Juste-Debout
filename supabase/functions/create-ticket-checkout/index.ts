@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: items, error: itemsError } = await admin
         .from("ticket_order_items")
-        .select("product_id,product_name,unit_price_cents,quantity")
+        .select("product_id,product_code,product_name,unit_price_cents,quantity")
         .eq("order_id", orderId)
         .order("created_at", { ascending: true });
       if (itemsError || !items?.length) throw itemsError ?? new Error("order_items_missing");
@@ -110,17 +110,25 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      const stripeLineItems = items.map((item) => {
+      // The reservation has already calculated and recorded the exact discount.
+      const cyberEligible = new Set(["two_days", "three_days", "four_days", "vip_sat", "vip_sun", "vip_two_days", "black_card"]);
+      const cyberLine = !order.promo_code && order.discount_cents > 0
+        ? items.filter((item) => item.quantity >= 2 && cyberEligible.has(item.product_code))
+          .sort((a, b) => a.unit_price_cents - b.unit_price_cents)[0]
+        : undefined;
+      const stripeLineItems = items.flatMap((item) => {
+        const line = (quantity: number, unitAmount: number, name: string) => ({
+          quantity,
+          price_data: { currency: order.currency.toLowerCase(), unit_amount: unitAmount, product_data: { name } },
+        });
+        if (item === cyberLine) {
+          return [
+            line(item.quantity - 1, item.unit_price_cents, item.product_name),
+            line(1, item.unit_price_cents - order.discount_cents, item.product_name + " · Cyber Monday"),
+          ];
+        }
         const discount = eligible.get(item.product_id) ?? 0;
-        const discounted = Math.max(0, item.unit_price_cents - discount);
-        return {
-          quantity: item.quantity,
-          price_data: {
-            currency: order.currency.toLowerCase(),
-            unit_amount: discounted,
-            product_data: { name: item.product_name },
-          },
-        };
+        return [line(item.quantity, Math.max(0, item.unit_price_cents - discount), item.product_name)];
       });
 
       const computedTotal = stripeLineItems.reduce((sum, li) => sum + li.price_data.unit_amount * li.quantity, 0);
