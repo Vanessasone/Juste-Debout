@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { CruiseGallery, CruiseMediaDrop } from '@/components/CruiseMedia';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
@@ -117,6 +117,7 @@ export default function Cruise() {
   const [mediaOpen, setMediaOpen] = useState<'drop' | 'gallery' | null>(null);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(false);
@@ -130,13 +131,21 @@ export default function Cruise() {
   const [workshopError, setWorkshopError] = useState('');
   const [choicesReady, setChoicesReady] = useState(false);
   const requestId = useRef(0);
+  const inFlight = useRef(false);
   const userId = session?.user.id;
   const edition = snapshot?.editions.find(e => e.id === editionId);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (mode: 'initial' | 'background' | 'manual' = 'initial') => {
+    if (mode !== 'initial' && inFlight.current) return;
     const request = ++requestId.current;
-    setLoading(true); setError(false); setNotice('');
-    if (!userId) { setSnapshot(null); setManager(false); setLoading(false); return; }
+    inFlight.current = true;
+    if (mode === 'initial') { setLoading(true); setRefreshing(false); setNotice(''); }
+    if (mode === 'manual') setRefreshing(true);
+    if (!userId) {
+      inFlight.current = false;
+      setSnapshot(null); setManager(false); setLoading(false); setRefreshing(false); setError(false); setOffline(false);
+      return;
+    }
     try {
       if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false) {
         throw new Error('network request failed: offline');
@@ -145,19 +154,52 @@ export default function Cruise() {
       if (claim.error) throw claim.error;
       const [data, canManage] = await Promise.all([getCruise(), isCruiseManager()]);
       if (request !== requestId.current) return;
-      setSnapshot(data); setManager(canManage); setOffline(false);
+      setSnapshot(data); setManager(canManage); setOffline(false); setError(false);
       setEditionId(previous => data.editions.some(e => e.id === previous) ? previous : data.editions[0]?.id ?? '');
-      if (!data.editions.length) await clearOfflineCruise(userId);
+      // Keep an existing, explicitly downloaded copy current without opting anyone in.
+      const saved = await getOfflineCruise(userId).catch(() => null);
+      if (request !== requestId.current) return;
+      if (!data.editions.length) void clearOfflineCruise(userId).catch(() => {});
+      else if (saved) void saveCruiseOffline(userId, data).catch(() => {});
     } catch (err) {
       if (request !== requestId.current) return;
-      const saved = isCruiseNetworkError(err) ? await getOfflineCruise(userId) : null;
+      const saved = isCruiseNetworkError(err) ? await getOfflineCruise(userId).catch(() => null) : null;
       if (request !== requestId.current) return;
       setManager(false);
-      if (saved) { setSnapshot(saved); setEditionId(saved.editions[0]?.id ?? ''); setOffline(true); }
-      else { setSnapshot(null); setError(true); }
-    } finally { if (request === requestId.current) setLoading(false); }
+      if (saved) {
+        setSnapshot(saved); setEditionId(previous => saved.editions.some(e => e.id === previous) ? previous : saved.editions[0]?.id ?? '');
+        setOffline(true); setError(false);
+      } else { setSnapshot(null); setOffline(false); setError(true); }
+    } finally {
+      if (request === requestId.current) { inFlight.current = false; setLoading(false); setRefreshing(false); }
+    }
   }, [userId]);
-  useFocusEffect(useCallback(() => { void load(); return () => { requestId.current++; }; }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    const web = Platform.OS === 'web' && typeof window !== 'undefined';
+    const refresh = () => {
+      if (web ? document.visibilityState === 'hidden' : AppState.currentState !== 'active') return;
+      void load('background');
+    };
+    const timer = userId ? setInterval(refresh, 60000) : undefined;
+    const appState = !web && userId ? AppState.addEventListener('change', state => { if (state === 'active') refresh(); }) : undefined;
+    if (web && userId) {
+      document.addEventListener('visibilitychange', refresh);
+      window.addEventListener('online', refresh);
+      window.addEventListener('pageshow', refresh);
+    }
+    return () => {
+      requestId.current++;
+      inFlight.current = false;
+      clearInterval(timer);
+      appState?.remove();
+      if (web && userId) {
+        document.removeEventListener('visibilitychange', refresh);
+        window.removeEventListener('online', refresh);
+        window.removeEventListener('pageshow', refresh);
+      }
+    };
+  }, [load, userId]));
   useEffect(() => {
     let active = true;
     setChoicesReady(false); setChoices({ favorites: [], checklist: [] });
@@ -317,6 +359,14 @@ export default function Cruise() {
           {k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}
         </Pressable>;
       })}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <T style={s.meta} color={c.textDim}>{offline ? copy.offline : copy.saved} · {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: refreshing, busy: refreshing }} disabled={refreshing}
+          onPress={() => void load('manual')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 10 }}>
+          <Ionicons name="refresh-outline" size={18} color={accent} />
+          <T color={accent} style={{ fontWeight: '700' }}>{refreshing ? text('Actualisation…', 'Refreshing…') : copy.refresh}</T>
+        </Pressable>
+      </View>
       {kind !== 'practical' && downloadCard}
       {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
         <View style={[s.row, { marginTop: 0, gap: 10 }]}>
@@ -421,7 +471,6 @@ export default function Cruise() {
       </Card>}
       {kind === 'practical' && downloadCard}
       {kind === 'journey' && <View style={{ marginTop: 24 }}><T variant="h1" color={rose}>{copy.checklist}</T><T style={s.meta} color={c.textDim}>{copy.checkHint}</T><Card>{copy.checks.map((label, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityState={{ checked: choices.checklist.includes(String(index)) }} disabled={!choicesReady} onPress={() => void toggleChoice('checklist', String(index))} style={[s.check, { borderColor: c.border }]}><Ionicons name={choices.checklist.includes(String(index)) ? 'checkbox' : 'square-outline'} size={24} color={accent} /><T style={{ flex: 1, fontSize: 16 }}>{label}</T></Pressable>)}</Card></View>}
-      <View style={{ marginTop: 24 }}><T style={s.meta} color={c.textDim}>{copy.saved} : {snapshot && cruiseDate(snapshot.savedAt, edition.timezone, language)}</T><Action label={copy.refresh} onPress={() => void load()} /></View>
     </>}
     {!edition && !!notice && <T style={{ marginTop: 16, fontSize: 16 }} color={accent}>{notice}</T>}
     {manager && <Action label={copy.manage} onPress={() => router.push('/cruise-admin')} />}
