@@ -4,6 +4,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Image, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { CruiseGallery, CruiseMediaDrop } from '@/components/CruiseMedia';
+import { CruiseShuttles } from '@/components/CruiseShuttles';
 import { CruiseTravelerProfile } from '@/components/CruiseTravelerProfile';
 import { Card, PageHeader, Screen, T } from '@/components/ui';
 import { Wordmark } from '@/components/Logo';
@@ -453,6 +454,9 @@ export default function Cruise() {
           <T color={accent} style={{ fontWeight: '700' }}>{refreshing ? text('Actualisation…', 'Refreshing…') : copy.refresh}</T>
         </Pressable>
       </View>
+      {(kind === 'practical' || kind === 'schedule') && (manager || access === 'land' || access === 'both') &&
+        edition.id === 'bda4d5d0-3378-4864-aeee-202600000001' && selectedSegment !== 'sea' &&
+        <CruiseShuttles key={userId + ':' + edition.id} edition={edition.id} fr={fr} manager={manager} offline={offline} accent={accent} />}
       {kind !== 'practical' && downloadCard}
       {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
         <View style={[s.row, { marginTop: 0, gap: 10 }]}>
