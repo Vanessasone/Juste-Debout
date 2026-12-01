@@ -454,9 +454,6 @@ export default function Cruise() {
           <T color={accent} style={{ fontWeight: '700' }}>{refreshing ? text('Actualisation…', 'Refreshing…') : copy.refresh}</T>
         </Pressable>
       </View>
-      {(kind === 'practical' || kind === 'schedule') && (manager || access === 'land' || access === 'both') &&
-        edition.id === 'bda4d5d0-3378-4864-aeee-202600000001' && selectedSegment !== 'sea' &&
-        <CruiseShuttles key={userId + ':' + edition.id} edition={edition.id} fr={fr} manager={manager} offline={offline} accent={accent} />}
       {kind !== 'practical' && downloadCard}
       {!offline && userId && edition.published && snapshot?.segments?.[edition.id] && <>
         <View style={[s.row, { marginTop: 0, gap: 10 }]}>
@@ -555,6 +552,9 @@ export default function Cruise() {
               : text('Me préinscrire à ce cours', 'Sign up for this class')} onPress={() => void setWorkshop(item.id, !workshops[item.id].registered)} />}
         </>}
       </Card>)}
+      {(kind === 'practical' || kind === 'schedule') && (manager || access === 'land' || access === 'both') &&
+        edition.id === 'bda4d5d0-3378-4864-aeee-202600000001' && selectedSegment !== 'sea' &&
+        <CruiseShuttles key={userId + ':' + edition.id} edition={edition.id} fr={fr} manager={manager} offline={offline} accent={accent} />}
       {kind === 'practical' && <Card style={{ marginBottom: 16 }}>
         <T variant="h2">{text('Besoin d’aide ?', 'Need help?')}</T>
         <T style={s.body}>{text('Retrouve l’adresse de l’hôtel et les points de rendez-vous dans les fiches ci-dessous. Enregistre les infos hors connexion avant de partir.', 'Find the hotel address and meeting points below. Save the information for offline use before leaving.')}</T>
