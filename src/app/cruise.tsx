@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -120,6 +121,8 @@ export default function Cruise() {
   const [editionId, setEditionId] = useState('');
   const [segment, setSegment] = useState<CruiseSegment>('both');
   const [kind, setKind] = useState<CruiseKind>('practical');
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [announcementReads, setAnnouncementReads] = useState<{ key: string; ids: string[] } | null>(null);
   const [mediaOpen, setMediaOpen] = useState<'drop' | 'gallery' | null>(null);
   const [manager, setManager] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -318,7 +321,30 @@ export default function Cruise() {
   const selectedSegment = browseAccess === 'both' ? segment : browseAccess;
   const segments = language === 'fr' ? { land: 'Terre · Rio', sea: 'Mer · Santos', both: 'Terre + Mer' } : { land: 'Land · Rio', sea: 'Sea · Santos', both: 'Land + Sea' };
   const visibleItems = (snapshot?.content ?? []).filter(item => item.edition_id === editionId && item.published && (selectedSegment === 'both' || item.segment === 'both' || item.segment === selectedSegment));
-  const sectionItems = visibleItems.filter(item => item.kind === kind);
+  const announcements = visibleItems.filter(item => item.kind === 'announcement');
+  const announcementKey = userId && editionId ? `cruise.announcementReads:${userId}:${editionId}` : '';
+  const activeAnnouncementIds = JSON.stringify(announcements.filter(item => item.pinned).map(item => item.id));
+  const unreadCount = announcementReads?.key === announcementKey
+    ? announcements.filter(item => item.pinned && !announcementReads.ids.includes(item.id)).length : 0;
+  useEffect(() => {
+    if (!announcementKey) return;
+    let active = true;
+    void AsyncStorage.getItem(announcementKey).then(value => {
+      const ids: unknown = value ? JSON.parse(value) : [];
+      if (active) setAnnouncementReads({ key: announcementKey, ids: Array.isArray(ids) ? ids : [] });
+    }).catch(() => { if (active) setAnnouncementReads({ key: announcementKey, ids: [] }); });
+    return () => { active = false; };
+  }, [announcementKey]);
+  useEffect(() => {
+    if (kind !== 'announcement' || archiveOpen || !announcementReads || announcementReads.key !== announcementKey) return;
+    const ids = [...new Set([...announcementReads.ids, ...(JSON.parse(activeAnnouncementIds) as string[])])];
+    if (ids.length === announcementReads.ids.length) return;
+    setAnnouncementReads({ key: announcementKey, ids });
+    void AsyncStorage.setItem(announcementKey, JSON.stringify(ids)).catch(() => {});
+  }, [kind, archiveOpen, announcementKey, announcementReads, activeAnnouncementIds]);
+  const sectionItems = kind === 'announcement'
+    ? announcements.filter(item => archiveOpen ? !item.pinned : item.pinned)
+    : visibleItems.filter(item => item.kind === kind);
   useEffect(() => {
     let active = true;
     setWorkshops({});
@@ -346,7 +372,7 @@ export default function Cruise() {
   const fr = language === 'fr';
   const text = (f: string, e: string) => fr ? f : e;
   const maps = (location: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location.replace(' · ', ', '))}` as const;
-  const alerts = visibleItems.filter(item => item.kind === 'announcement' && item.pinned);
+  const alerts = kind === 'announcement' ? [] : announcements.filter(item => item.pinned);
   const transfers = visibleItems.filter(item => item.kind === 'practical' && /navette|transfert|shuttle|transfer|pick-up/i.test(item.title));
   const dayFormatter = edition && kind === 'schedule' ? new Intl.DateTimeFormat('en-CA', {
     timeZone: edition.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -435,7 +461,7 @@ export default function Cruise() {
         const selected = kind === k;
         const highlighted = k === 'practical';
         const foreground = highlighted ? '#141014' : selected ? accent : c.text;
-        return <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => setKind(k)}
+        return <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => { setKind(k); setArchiveOpen(false); }}
           style={[s.nav, {
             borderColor: highlighted ? (selected ? '#141014' : turquoise) : selected ? accent : c.border,
             backgroundColor: highlighted ? turquoise : selected ? c.surface2 : c.surface,
@@ -443,7 +469,10 @@ export default function Cruise() {
           }]}>
           <Ionicons name={ICONS[k]} size={23} color={highlighted || selected ? foreground : c.textDim} />
           <T style={{ fontSize: 15, fontWeight: highlighted ? '800' : '400' }} color={foreground}>{copy[k]}</T>
-          {k === 'announcement' && <T color={c.textDim}>{snapshot?.content.filter(i => i.edition_id === editionId && i.kind === k && i.published).length ?? 0}</T>}
+          {k === 'announcement' && unreadCount > 0 && <View accessible accessibilityLabel={text(`${unreadCount} annonces non lues`, `${unreadCount} unread announcements`)}
+            style={{ backgroundColor: pink, minWidth: 24, borderRadius: 12, paddingHorizontal: 6, alignItems: 'center' }}>
+            <T color="#141014" style={{ fontWeight: '800' }}>{unreadCount}</T>
+          </View>}
         </Pressable>;
       })}</View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -532,7 +561,11 @@ export default function Cruise() {
           ? text('Impossible de charger les préinscriptions. Actualise le programme pour réessayer.', 'Unable to load workshop sign-ups. Refresh the programme to try again.')
           : text('La préinscription n’a pas pu être modifiée. Actualise le programme pour réessayer.', 'Your sign-up could not be updated. Refresh the programme to try again.')}</T></View>}
       </>}
-      {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14, ...(kind === 'journey' || kind === 'practical' ? segmentCard(item.segment) : {}) }}>
+      {kind === 'announcement' && <View style={s.row}>
+        <Action label={archiveOpen ? text('Revenir aux annonces', 'Back to announcements') : text('Voir les anciennes annonces', 'View past announcements')}
+          onPress={() => setArchiveOpen(open => !open)} />
+      </View>}
+      {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'announcement' && archiveOpen ? text('Aucune ancienne annonce.', 'No past announcements.') : kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14, ...(kind === 'journey' || kind === 'practical' ? segmentCard(item.segment) : {}) }}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1" color={titleColor(item.segment)}>{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
         {item.starts_at && <T style={s.meta} color={accent}>{cruiseDate(item.starts_at, edition.timezone, language)}{item.ends_at ? ` — ${cruiseDate(item.ends_at, edition.timezone, language)}` : ''}</T>}
         {!!item.location && <T style={s.meta} color={c.textDim}>{item.location}</T>}
