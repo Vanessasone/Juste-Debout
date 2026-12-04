@@ -121,6 +121,7 @@ export default function Cruise() {
   const [editionId, setEditionId] = useState('');
   const [segment, setSegment] = useState<CruiseSegment>('both');
   const [kind, setKind] = useState<CruiseKind>('practical');
+  const [posterWidth, setPosterWidth] = useState(0);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [announcementReads, setAnnouncementReads] = useState<{ key: string; ids: string[] } | null>(null);
   const [mediaOpen, setMediaOpen] = useState<'drop' | 'gallery' | null>(null);
@@ -580,10 +581,13 @@ export default function Cruise() {
             {language === 'fr' ? 'Voir le plan dans Google Maps' : 'Open map in Google Maps'}
           </Link>
         )}
-        {item.id === '57732481-ec94-4708-8878-723c4eb2383e' && <Image
-          source={require('../../assets/images/juste-debout-rio-programme-4-dec-2026.webp')}
-          resizeMode="contain" accessible accessibilityLabel={text('Affiche du programme Juste Debout Rio du 4 décembre', 'Juste Debout Rio December 4 programme poster')}
-          style={{ width: '100%', aspectRatio: 1122 / 1402, borderRadius: 10, marginTop: 10 }} />}
+        {item.id === '57732481-ec94-4708-8878-723c4eb2383e' && <View style={{ alignSelf: 'stretch', marginVertical: 6 }}
+          onLayout={event => setPosterWidth(event.nativeEvent.layout.width)}>
+          {posterWidth > 0 && <Image
+            source={require('../../assets/images/juste-debout-rio-programme-4-dec-2026.webp')}
+            resizeMode="contain" accessible accessibilityLabel={text('Affiche du programme Juste Debout Rio du 4 décembre', 'Juste Debout Rio December 4 programme poster')}
+            style={{ width: posterWidth, height: posterWidth * 1402 / 1122, borderRadius: 10 }} />}
+        </View>}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
         {item.kind === 'practical' && item.segment === 'land' && item.id === RADISSON_HOTEL_TIPS_ID && !offline &&
           <RadissonGymVideo fr={fr} />}
