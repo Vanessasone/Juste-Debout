@@ -561,9 +561,15 @@ export default function Cruise() {
           ? text('Impossible de charger les préinscriptions. Actualise le programme pour réessayer.', 'Unable to load workshop sign-ups. Refresh the programme to try again.')
           : text('La préinscription n’a pas pu être modifiée. Actualise le programme pour réessayer.', 'Your sign-up could not be updated. Refresh the programme to try again.')}</T></View>}
       </>}
-      {kind === 'announcement' && <View style={s.row}>
-        <Action label={archiveOpen ? text('Revenir aux annonces', 'Back to announcements') : text('Voir les anciennes annonces', 'View past announcements')}
-          onPress={() => setArchiveOpen(open => !open)} />
+      {kind === 'announcement' && <View accessibilityRole="tablist" style={s.row}>
+        {([false, true] as const).map(archived => {
+          const selected = archiveOpen === archived;
+          return <Pressable key={String(archived)} accessibilityRole="tab" accessibilityState={{ selected }}
+            onPress={() => setArchiveOpen(archived)}
+            style={[s.pill, { backgroundColor: selected ? turquoise : c.surface, borderColor: selected ? turquoise : c.border }]}>
+            <T color={selected ? '#000' : c.text}>{archived ? text('Archives', 'Archive') : text('En cours', 'Current')}</T>
+          </Pressable>;
+        })}
       </View>}
       {items.length === 0 ? <Card><T color={c.textDim} style={s.body}>{kind === 'announcement' && archiveOpen ? text('Aucune ancienne annonce.', 'No past announcements.') : kind === 'schedule' && favoritesOnly ? copy.emptyFavorites : kind === 'schedule' && calendar ? copy.noDay : copy.empty}</T></Card> : items.map(item => <Card key={item.id} style={{ marginBottom: 14, ...(kind === 'journey' || kind === 'practical' ? segmentCard(item.segment) : {}) }}>
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>{kind === 'schedule' && <ScheduleVisual title={item.title} color={turquoise} />}<View style={{ flex: 1 }}>{item.pinned && <T style={s.meta} color={accent}>● {language === 'fr' ? 'À LA UNE' : 'PINNED'}</T>}<T variant="h1" color={titleColor(item.segment)}>{language === 'en' ? item.title_en || item.title : item.title}</T></View>{kind === 'schedule' && <Pressable accessibilityRole="button" accessibilityLabel={choices.favorites.includes(item.id) ? (language === 'fr' ? 'Retirer des favoris' : 'Remove favourite') : (language === 'fr' ? 'Ajouter aux favoris' : 'Add favourite')} disabled={!choicesReady} onPress={() => void toggleChoice('favorites', item.id)} style={{ padding: 10 }}><Ionicons name={choices.favorites.includes(item.id) ? 'heart' : 'heart-outline'} color={accent} size={25} /></Pressable>}</View>
