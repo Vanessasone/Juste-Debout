@@ -574,6 +574,10 @@ export default function Cruise() {
             {language === 'fr' ? 'Voir le plan dans Google Maps' : 'Open map in Google Maps'}
           </Link>
         )}
+        {item.id === '57732481-ec94-4708-8878-723c4eb2383e' && <Image
+          source={require('../../assets/images/juste-debout-rio-programme-4-dec-2026.webp')}
+          resizeMode="contain" accessible accessibilityLabel={text('Affiche du programme Juste Debout Rio du 4 décembre', 'Juste Debout Rio December 4 programme poster')}
+          style={{ width: '100%', aspectRatio: 1122 / 1402, borderRadius: 10, marginTop: 10 }} />}
         {!!(item.body || item.body_en) && <T style={s.body}>{language === 'en' ? item.body_en || item.body : item.body}</T>}
         {item.kind === 'practical' && item.segment === 'land' && item.id === RADISSON_HOTEL_TIPS_ID && !offline &&
           <RadissonGymVideo fr={fr} />}
