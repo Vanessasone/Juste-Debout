@@ -74,5 +74,5 @@ grant execute on function public.submit_dancer_preentry(uuid,text,jsonb,date) to
 
 insert into public.dancer_preentry_steps(label,disciplines,junior_age_on,closes_at,enabled)
 values
-('Paris 2027 · Présélections duo',array['Hip-Hop','House Dance','Popping','Locking','Électro','Afro','Dance Soul','Krump'],null,'2027-03-11 00:00 Europe/Paris',false),
+('Paris 2027 · Présélections duo',array['Hip-Hop','House Dance','Popping','Locking','Électro','Afro','Dancehall','Krump'],null,'2027-03-11 00:00 Europe/Paris',false),
 ('Paris 2027 · Junior Dance Tour',array['Junior Dance Tour'],'2027-03-13','2027-03-13 09:00 Europe/Paris',false);
